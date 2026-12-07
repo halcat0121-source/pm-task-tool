@@ -12,6 +12,7 @@
 ## 構成
 
 - `index.html` 1ファイルで完結する SPA。vanilla JS・外部依存ゼロ・ビルドなし。ライブラリやビルド工程を足さない
+- PWA: `manifest.webmanifest` + `icons/`(元は `icons/icon.svg`。PNGはこれから書き出す)+ `sw.js`。SWは同じサイトのGETだけを「ネット優先・失敗時キャッシュ」で扱い、GitHub API(データ)には触れない。tasks.json をキャッシュしない。古い版が残る原因になるのでキャッシュ優先にしない
 - `SETUP.md` は利用者向けの手順書。`CLAUDE.md`(このファイル)は開発ルール
 - 端末の追加接続は `#join=<暗号文>` のURL(QRコード)で渡す。接続情報は合言葉から PBKDF2→AES-GCM で暗号化し、トークンを平文でURL・画面・localStorage以外に出さない。QRコードは外部依存なしの自前実装(`qrEncode`)
 - 主な localStorage キー: `pmtt.config`(接続設定・トークン)/ `pmtt.cache`(データ+sha+dirty)/ `pmtt.tombstones`(削除の墓標)/ `pmtt.daily`(毎日の棚卸し記録。端末ローカルで同期対象外)
