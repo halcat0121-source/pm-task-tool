@@ -535,7 +535,7 @@
 
   /* 片手操作用の追加ボタン(親指の届く右下)。タッチ端末だけ */
   .fab{display:none}
-  @media (hover:none) and (pointer:coarse){
+  @media (max-width:600px),(hover:none) and (pointer:coarse){
     .fab{display:flex;position:fixed;right:max(16px,calc(50% - 380px + 16px));
       bottom:calc(76px + env(safe-area-inset-bottom));z-index:21;width:54px;height:54px;border-radius:18px;
       align-items:center;justify-content:center;background:var(--accent);color:#fff;box-shadow:var(--shadow-md)}
@@ -728,12 +728,15 @@ function addTask(title){
 }
 function patchTask(id,patch){
   const t=byId(id); if(!t)return;
+  /* 表示日前の回をバケット移動したら、その場で出す(手で動かした=今扱うという意思) */
+  if('bucket' in patch&&!('startDate' in patch)&&t.startDate&&t.startDate>todayStr())patch={...patch,startDate:null};
   Object.assign(t,patch); t.updatedAt=nowISO(); commit();
 }
 function setStatusTask(id,status){
   const t=byId(id); if(!t)return;
   const was=t.status;
   t.status=status; t.completedAt=status==='done'?nowISO():null; t.updatedAt=nowISO();
+  if(status==='doing'&&t.startDate&&t.startDate>todayStr())t.startDate=null;
   if(t.repeat){
     if(status==='done'&&was!=='done')spawnNext(t);
     else if(status!=='done'&&was==='done')unspawn(t);
@@ -876,8 +879,13 @@ function setRepeat(id,k,v){
     const due=nextOccur(r,addDays(todayStr(),-1));
     if(r.freq==='biweekly')r.anchor=due;
     patch.due=due; r.spawned=null;
-  }
+    /* 繰り返しは日付で自動的に「今日」へ出す。表示日が先なら今は一覧から隠す */
+    const st=startFor(r,due);
+    if(st>todayStr()){patch.startDate=st; patch.bucket='today';}
+    else patch.startDate=null;
+  }else patch.startDate=null;
   patchTask(id,patch);
+  if(patch.bucket)document.querySelectorAll('#modal-root [data-f="bucket"]').forEach(b=>b.classList.toggle('on',b.dataset.v===patch.bucket));
   const box=document.getElementById('repBox'); if(box)box.innerHTML=repeatHtml(byId(id));
   const sh=document.querySelector('#modal-root .sheet');
   if(sh&&patch.due){
@@ -906,7 +914,7 @@ function repeatHtml(t){
   }
   h+=`<div class="rep-sub" style="display:block"><div class="flabel" style="margin-bottom:5px">早めに今日へ出す</div>${
     repSeg('lead',[[0,'当日'],[1,'1日前'],[2,'2日前'],[3,'3日前']],r.lead||0)}</div>`;
-  if(t.due)h+=`<div class="rep-next">次の期限: ${fmtDue(t.due)}(${DOW_JA[dOf(t.due).getDay()]})・完了すると次の回が自動でできます</div>`;
+  if(t.due)h+=`<div class="rep-next">次の期限: ${fmtDue(t.due)}(${DOW_JA[dOf(t.due).getDay()]})・${t.startDate&&t.startDate>todayStr()?`${fmtDue(t.startDate)}に「今日」へ出ます。それまで一覧には出ません(全件の「次の回」で確認できます)`:'完了すると次の回が自動でできます'}</div>`;
   return h;
 }
 
@@ -2099,6 +2107,11 @@ function renderCaptureHint(){
   el.classList.add('show');
 }
 $('#capture').addEventListener('input',renderCaptureHint);
+/* スマホ: 上の入力欄をタップしても「すぐメモ」シートを開く(＋ボタンと同じ入口にそろえる) */
+const capMQ=matchMedia('(max-width:600px),(hover:none) and (pointer:coarse)');
+const capSync=()=>{$('#capture').readOnly=capMQ.matches;};
+capSync(); capMQ.addEventListener('change',capSync);
+$('#capture').addEventListener('click',()=>{if(capMQ.matches)openCapture();});
 $('#capture').addEventListener('keydown',e=>{
   if(e.isComposing||e.keyCode===229)return;
   if(e.key==='Enter'){

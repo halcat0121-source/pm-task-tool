@@ -21,7 +21,7 @@
 - tasks.json: `{version:1, categories:[...], tasks:[...]}`
 - タスク: `id, title, bucket(inbox/today/week/later/someday/waiting), status(todo/doing/done), category, cost(工数h), priority(high/mid/low/null), due(YYYY-MM-DD), memo, order(null=優先度順), createdAt, updatedAt, completedAt`。連絡待ち(`waiting`)のときだけ `waitingFor`(相手。任意)・`waitingSince`(YYYY-MM-DD)を持つ
 - 繰り返し: `repeat{freq(daily/weekly/biweekly/monthly), dow, mode(day/bday/last), day, lead(早めに出す日数), anchor(隔週の基準日), sid(系列id), spawned(作った次回のid)}`。完了時に `spawnNext()` が次の回を作る。次回のidは `sid@期限日` の決定的な値にして、2端末で同時に完了しても重複しないようにしている(戻すと `unspawn()` が未編集なら消す)
-- `startDate`(YYYY-MM-DD): この日まで一覧に出さない(`live()` で除外。全件の「次の回」には出す)。一覧の集計は `data.tasks` ではなく `live()` を使う
+- `startDate`(YYYY-MM-DD): この日まで一覧に出さない(`live()` で除外。全件の「次の回」には出す)。一覧の集計は `data.tasks` ではなく `live()` を使う。繰り返し設定時は表示日が先なら `startDate` を立てて bucket=today にする(日付で自動的に今日へ出す)。表示日前の回をバケット移動・着手したら `startDate` を消してすぐ出す
 - 営業日 = 土日・国民の祝日(`jpHolidays()` でコード内計算。振替休日・国民の休日を含む)・12/29〜1/3 を除く。会社独自の休日は扱わない(ユーザー判断)
 - データ用リポジトリが公開(Public)だと同期を止める(`ensurePrivateRepo`)。このガードを外さない
 - 項目を足すときは、古いデータ(項目なし)でも動くようにする。`normalize()` を通る前提を崩さない
@@ -48,7 +48,7 @@
 - スマホ: 入力欄は16px以上(iOSのフォーカス時ズーム防止)、押せる範囲は40px以上、ホバー装飾は `@media (hover:hover)` に閉じる。タッチ操作 = 右スワイプ完了 / 左スワイプ着手⇄戻す / 長押しクイック操作 / 右下 `.fab` で入力 / シートのつまみを下に引いて閉じる
 - キーボード操作を壊さない: `j/k` 選択、`d` 完了、`s` 進行中、`1-4/0` バケット移動、`t/i/a/r/l` ビュー切替、`Shift+J/K` 並べ替え、`n` `/` 入力欄、`?` ヘルプ、`Esc` 閉じる
 - 入力記法(`parseCapture`): `@今日 !高 0.5h #カテゴリ >7/25`。全角記号も受け付ける
-- すぐメモ(`openCapture`): 右下 `.fab` で開くシート。タイトル欄の Enter で即追加してシートは開いたまま(ユーザーの強い要望)。メモ欄は Enter=改行、[追加]ボタンで確定。カテゴリはここで聞かない(振り分け時に決める)
+- すぐメモ(`openCapture`): 右下 `.fab`、またはスマホで上の `#capture` をタップ(スマホでは readOnly にしてシートを開く)で開くシート。タイトル欄の Enter で即追加してシートは開いたまま(ユーザーの強い要望)。メモ欄は Enter=改行、[追加]ボタンで確定。カテゴリはここで聞かない(振り分け時に決める)
 
 ## 変更後の確認
 
