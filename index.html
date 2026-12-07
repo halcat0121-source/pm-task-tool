@@ -447,6 +447,11 @@
   #toast.show{opacity:.92}
   #toast .ico{width:15px;height:15px;margin-right:6px;vertical-align:-3px;stroke-width:2}
   #toast{bottom:calc(76px + env(safe-area-inset-bottom))}
+  /* シート表示中はキーボードに隠れないよう上に出す */
+  #toast.top{top:calc(12px + env(safe-area-inset-top));bottom:auto !important}
+  /* 「元に戻す」付きのトーストだけは押せるようにする */
+  #toast.act{pointer-events:auto;display:flex;align-items:center;gap:4px;padding:4px 6px 4px 16px}
+  #toast .toast-act{color:inherit;font-weight:700;text-decoration:underline;padding:8px 10px;font-size:13px}
   .celebrate{color:var(--accent)}
 
   /* ================= スマホ・タッチ端末 =================
@@ -483,6 +488,35 @@
   }
   /* 編集シートを下に引いて閉じる(つかみ部分をドラッグ) */
   .sheet{overscroll-behavior:contain;max-height:88dvh}
+  /* キーボード表示中は visualViewport に合わせてオーバーレイを縮める(fitOverlay)。シートはその中に収める */
+  .overlay.sheet-wrap .sheet{max-height:min(88dvh,calc(100% - 12px))}
+
+  /* ---- すぐメモ(追加シート) ---- */
+  .cap-row{display:flex;gap:8px;align-items:center;margin-top:2px}
+  .cap-title{flex:1;min-width:0;height:48px;font-size:17px;border-radius:12px}
+  .cap-memo-btn{flex:none;width:48px;height:48px;border-radius:12px;border:1px solid var(--line);background:var(--card);
+    color:var(--muted);display:flex;align-items:center;justify-content:center}
+  .cap-memo-btn.on{background:var(--accent-soft);color:var(--accent);border-color:transparent}
+  .cap-memo-btn .ico{width:20px;height:20px}
+  .cap-memo-wrap textarea{min-height:104px;resize:vertical;line-height:1.6}
+  .cap-memo-wrap[hidden],.cap-add[hidden]{display:none}
+  .cap-hint{font-size:12.5px;color:var(--muted);margin:12px 2px 0;line-height:1.6}
+  .cap-added{margin:6px 2px 0;display:flex;flex-direction:column;gap:2px;font-size:13.5px}
+  .cap-added div{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .cap-added .ico{color:var(--ok);width:14px;height:14px;margin-right:5px;stroke-width:2.2}
+  .cap-bar{display:flex;align-items:center;gap:8px;margin-top:14px;flex-wrap:wrap}
+  .cap-chip{display:inline-flex;align-items:center;gap:5px;min-height:40px}
+  .cap-chip .ico{width:15px;height:15px}
+  .cap-add{margin-left:auto;display:inline-flex;align-items:center;gap:4px;min-height:44px}
+  .cap-add .ico{width:16px;height:16px;stroke-width:2.2}
+
+  /* ---- 繰り返し ---- */
+  .rep-i{flex:none;line-height:0;color:var(--muted)}
+  .rep-i .ico{width:13px;height:13px;stroke-width:1.9}
+  .rep-sub{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:8px}
+  .rep-sub select{width:auto}
+  .rep-sub .flabel{font-size:12px;color:var(--muted)}
+  .rep-next{font-size:12px;color:var(--muted);margin-top:6px}
   .grabber-hit{margin:-12px -20px 0;padding:12px 20px 4px;touch-action:none;cursor:grab}
   @media (min-width:620px){.grabber-hit{display:none}}
   .sheet.closing{transition:transform .18s ease-in;transform:translateY(100%)}
@@ -540,6 +574,7 @@
   <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5.5v13M5.5 12h13"/></symbol>
   <symbol id="i-tasks" viewBox="0 0 24 24"><path d="M4 7l2 2 3.5-3.5M4 17l2 2 3.5-3.5M13 7.5h7M13 17.5h7"/></symbol>
   <symbol id="i-grip" viewBox="0 0 24 24"><path d="M9 6h.01M15 6h.01M9 12h.01M15 12h.01M9 18h.01M15 18h.01" stroke-width="2.6"/></symbol>
+  <symbol id="i-memo" viewBox="0 0 24 24"><path d="M5.5 4.5h8l5.5 5.5v10h-13.5z"/><path d="M13 4.5V10h5.5M8.5 14h7M8.5 17h4"/></symbol>
   <symbol id="i-tick" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></symbol>
   <symbol id="i-spark" viewBox="0 0 24 24"><path d="M12 3.5l1.9 5.2 5.6.2-4.4 3.5 1.5 5.4L12 14.7l-4.6 3.1 1.5-5.4-4.4-3.5 5.6-.2z"/></symbol>
   <symbol id="i-flame" viewBox="0 0 24 24"><path d="M12 21a6 6 0 0 0 6-6c0-3.5-2.5-5.5-3.5-9-2 1.5-3 3.5-3 5.5-1-.5-1.8-1.6-2-3C7.5 10 6 12.3 6 15a6 6 0 0 0 6 6z"/></symbol>
@@ -667,9 +702,15 @@ function weekRangeLabel(key){
 function sumCost(list){const s=list.reduce((a,t)=>a+(t.cost||0),0);return Math.round(s*10)/10;}
 let toastTimer=null;
 /* icon を渡すと先頭に線アイコンを付ける(絵文字は使わない) */
-function toast(msg,icon){
-  const el=$('#toast'); el.innerHTML=(icon?ic(icon):'')+esc(msg); el.classList.add('show');
-  clearTimeout(toastTimer); toastTimer=setTimeout(()=>el.classList.remove('show'),1800);
+/* action={label,fn} を渡すと「元に戻す」などのボタン付きで5秒出す */
+function toast(msg,icon,action){
+  const el=$('#toast');
+  el.innerHTML=(icon?ic(icon):'')+esc(msg)+(action?`<button class="toast-act">${esc(action.label)}</button>`:'');
+  el.classList.toggle('act',!!action);
+  el.classList.toggle('top',!!$('#modal-root').firstElementChild);
+  if(action)el.querySelector('.toast-act').onclick=e=>{e.stopPropagation();el.classList.remove('show','act');action.fn();};
+  el.classList.add('show');
+  clearTimeout(toastTimer); toastTimer=setTimeout(()=>el.classList.remove('show','act'),action?5000:1800);
 }
 
 /* ================= データ操作 ================= */
@@ -691,7 +732,13 @@ function patchTask(id,patch){
 }
 function setStatusTask(id,status){
   const t=byId(id); if(!t)return;
-  t.status=status; t.completedAt=status==='done'?nowISO():null; t.updatedAt=nowISO(); commit();
+  const was=t.status;
+  t.status=status; t.completedAt=status==='done'?nowISO():null; t.updatedAt=nowISO();
+  if(t.repeat){
+    if(status==='done'&&was!=='done')spawnNext(t);
+    else if(status!=='done'&&was==='done')unspawn(t);
+  }
+  commit();
 }
 function removeTask(id){
   data.tasks=data.tasks.filter(t=>t.id!==id);
@@ -707,6 +754,233 @@ function setWaiting(id){
     waitingSince:t.bucket==='waiting'&&t.waitingSince?t.waitingSince:todayStr()});
   return true;
 }
+/* 表示日(startDate)が先のタスクは、その日まで一覧に出さない(完了済みは対象外) */
+function live(){const td=todayStr();return data.tasks.filter(t=>!t.startDate||t.startDate<=td||t.status==='done');}
+
+/* ================= 繰り返し =================
+   営業日 = 土日・国民の祝日(振替休日・国民の休日を含む)・年末年始(12/29〜1/3)を除いた日。
+   祝日は計算で求める(外部サービス・年ごとの更新なし。春分/秋分の式は2099年まで有効)。
+   次の回のidは「系列id@日付」で決まるので、2台で同時に完了しても二重にならない */
+const DOW_JA='日月火水木金土';
+function dOf(s){const[y,m,d]=s.split('-').map(Number);return new Date(y,m-1,d);}
+function sOf(d){return d.toLocaleDateString('sv-SE');}
+function ymd(y,m,d){return y+'-'+String(m).padStart(2,'0')+'-'+String(d).padStart(2,'0');}
+function addDays(s,n){const d=dOf(s);d.setDate(d.getDate()+n);return sOf(d);}
+const _holCache={};
+function jpHolidays(y){
+  if(_holCache[y])return _holCache[y];
+  const h=new Set(), add=(m,d)=>h.add(ymd(y,m,d));
+  const mon=(m,n)=>{const w=new Date(y,m-1,1).getDay();return 1+((8-w)%7)+(n-1)*7;}; // 第n月曜
+  const k=y-1980, eq=c=>Math.floor(c+0.242194*k-Math.floor(k/4));
+  add(1,1); add(1,mon(1,2)); add(2,11); if(y>=2020)add(2,23); add(3,eq(20.8431));
+  add(4,29); add(5,3); add(5,4); add(5,5); add(7,mon(7,3)); if(y>=2016)add(8,11);
+  add(9,mon(9,3)); add(9,eq(23.2488)); add(10,mon(10,2)); add(11,3); add(11,23);
+  for(const s of [...h]){ // 国民の休日: 祝日にはさまれた平日
+    const mid=addDays(s,1);
+    if(h.has(addDays(s,2))&&!h.has(mid)&&dOf(mid).getDay()!==0)h.add(mid);
+  }
+  for(const s of [...h].sort()){ // 振替休日: 日曜の祝日 → 次の祝日でない日
+    if(dOf(s).getDay()!==0)continue;
+    let d=addDays(s,1); while(h.has(d))d=addDays(d,1); h.add(d);
+  }
+  return _holCache[y]=h;
+}
+function isBizDay(s){
+  const d=dOf(s), w=d.getDay(), m=d.getMonth()+1, dd=d.getDate();
+  if(w===0||w===6)return false;
+  if((m===12&&dd>=29)||(m===1&&dd<=3))return false;
+  return !jpHolidays(d.getFullYear()).has(s);
+}
+/* その月の第n営業日。n=-1 は最終営業日。nが営業日数を超えたら最終営業日 */
+function bizDayOf(y,m,n){
+  const last=new Date(y,m,0).getDate();
+  if(n>0){let c=0;for(let d=1;d<=last;d++){const s=ymd(y,m,d);if(isBizDay(s)&&++c===n)return s;}}
+  for(let d=last;d>=1;d--){const s=ymd(y,m,d);if(isBizDay(s))return s;}
+  return ymd(y,m,last);
+}
+function subBizDays(s,n){let d=s;while(n>0){d=addDays(d,-1);if(isBizDay(d))n--;}return d;}
+/* after より後で最初の回の日付 */
+function nextOccur(r,after){
+  if(r.freq==='daily')return addDays(after,1);
+  if(r.freq==='weekly'||r.freq==='biweekly'){
+    let d=addDays(after,1);
+    for(let i=0;i<21;i++,d=addDays(d,1)){
+      if(dOf(d).getDay()!==r.dow)continue;
+      if(r.freq==='weekly'||!r.anchor)return d;
+      const wk=Math.round((dOf(d)-dOf(r.anchor))/6048e5);
+      if(((wk%2)+2)%2===0)return d;
+    }
+    return d;
+  }
+  const a=dOf(after); let y=a.getFullYear(), m=a.getMonth()+1;
+  for(let i=0;i<14;i++){
+    const s=r.mode==='bday'?bizDayOf(y,m,r.day||1):r.mode==='last'?bizDayOf(y,m,-1)
+      :ymd(y,m,Math.min(r.day||1,new Date(y,m,0).getDate()));
+    if(s>after)return s;
+    if(++m>12){m=1;y++;}
+  }
+  return addDays(after,1);
+}
+function repeatLabel(r){
+  if(!r)return '';
+  if(r.freq==='daily')return '毎日';
+  if(r.freq==='weekly')return '毎週'+DOW_JA[r.dow]+'曜';
+  if(r.freq==='biweekly')return '隔週'+DOW_JA[r.dow]+'曜';
+  return '毎月'+(r.mode==='bday'?`第${r.day}営業日`:r.mode==='last'?'最終営業日':`${r.day}日`);
+}
+function startFor(r,due){
+  if(!r.lead)return due;
+  return r.mode==='bday'||r.mode==='last'?subBizDays(due,r.lead):addDays(due,-r.lead);
+}
+/* 完了時に次の回を作る。表示日までは一覧に出ない */
+function spawnNext(t){
+  const r=t.repeat, td=todayStr();
+  const base=t.due&&t.due>td?t.due:td;
+  const due=nextOccur(r,base), sid=r.sid||t.id, id=sid+'@'+due;
+  t.repeat={...r,sid,spawned:id};
+  if(byId(id))return;
+  delete tombstones[id];
+  data.tasks.unshift({id,title:t.title,bucket:'today',status:'todo',category:t.category||null,
+    cost:t.cost??null,priority:t.priority||null,due,memo:t.memo||'',order:null,
+    repeat:{...r,sid,spawned:null},startDate:startFor(r,due),
+    createdAt:nowISO(),updatedAt:nowISO(),completedAt:null});
+}
+/* 完了を取り消したら、まだ手を付けていない次の回を消す */
+function unspawn(t){
+  const id=t.repeat&&t.repeat.spawned; if(!id)return;
+  const n=byId(id);
+  if(n&&n.status==='todo'&&n.createdAt===n.updatedAt){data.tasks=data.tasks.filter(x=>x.id!==id);tombstones[id]=nowISO();}
+  t.repeat={...t.repeat,spawned:null};
+}
+/* シートの「繰り返し」操作。変えるたびに期限を次の回の日付に合わせる */
+function setRepeat(id,k,v){
+  const t=byId(id); if(!t)return;
+  let r=t.repeat?{...t.repeat}:null;
+  const ref=dOf(t.due||todayStr());
+  if(k==='freq'){
+    if(!v)r=null;
+    else{
+      r={...(r||{}),freq:v};
+      if(r.dow==null)r.dow=ref.getDay();
+      if(!r.mode)r.mode='day';
+      if(!r.day)r.day=ref.getDate();
+      if(r.lead==null)r.lead=0;
+    }
+  }else if(r){
+    if(k==='mode'){r.mode=v; r.day=v==='bday'?3:(r.mode==='day'?ref.getDate():r.day);}
+    else r[k]=Number(v);
+  }
+  const patch={repeat:r};
+  if(r){
+    r.anchor=null;
+    const due=nextOccur(r,addDays(todayStr(),-1));
+    if(r.freq==='biweekly')r.anchor=due;
+    patch.due=due; r.spawned=null;
+  }
+  patchTask(id,patch);
+  const box=document.getElementById('repBox'); if(box)box.innerHTML=repeatHtml(byId(id));
+  const sh=document.querySelector('#modal-root .sheet');
+  if(sh&&patch.due){
+    sh.querySelectorAll('[data-action="due-quick"]').forEach(c=>c.classList.toggle('on',c.dataset.v===patch.due));
+    const di=sh.querySelector('.due-input'); if(di)di.value=patch.due;
+  }
+}
+function repSeg(k,pairs,cur){
+  return `<div class="seg">${pairs.map(([v,l])=>
+    `<button data-action="rep" data-k="${k}" data-v="${v}" class="${String(cur??'')===String(v)?'on':''}">${l}</button>`).join('')}</div>`;
+}
+function repeatHtml(t){
+  const r=t.repeat;
+  let h=repSeg('freq',[['','なし'],['daily','毎日'],['weekly','毎週'],['biweekly','隔週'],['monthly','毎月']],r?r.freq:'');
+  if(!r)return h;
+  if(r.freq==='weekly'||r.freq==='biweekly')
+    h+=`<div class="rep-sub" style="display:block">${repSeg('dow',[1,2,3,4,5,6,0].map(d=>[d,DOW_JA[d]]),r.dow)}</div>`;
+  if(r.freq==='monthly'){
+    h+=`<div class="rep-sub" style="display:block">${repSeg('mode',[['day','日付で'],['bday','営業日で'],['last','最終営業日']],r.mode)}</div>`;
+    if(r.mode!=='last'){
+      const max=r.mode==='bday'?10:31;
+      h+=`<div class="rep-sub"><span class="flabel">${r.mode==='bday'?'第':'毎月'}</span><select data-rep="day" aria-label="日">${
+        Array.from({length:max},(_,i)=>`<option value="${i+1}" ${r.day===i+1?'selected':''}>${i+1}</option>`).join('')
+      }</select><span class="flabel">${r.mode==='bday'?'営業日(土日・祝日・年末年始を除く)':'日'}</span></div>`;
+    }
+  }
+  h+=`<div class="rep-sub" style="display:block"><div class="flabel" style="margin-bottom:5px">早めに今日へ出す</div>${
+    repSeg('lead',[[0,'当日'],[1,'1日前'],[2,'2日前'],[3,'3日前']],r.lead||0)}</div>`;
+  if(t.due)h+=`<div class="rep-next">次の期限: ${fmtDue(t.due)}(${DOW_JA[dOf(t.due).getDay()]})・完了すると次の回が自動でできます</div>`;
+  return h;
+}
+
+/* ================= すぐメモ(右下の+から開く追加シート) =================
+   タイトル欄は Enter で即追加して続けて入力できる。メモを押した時だけメモ欄が開き、そこでは
+   Enter は改行、「追加」ボタンで確定。カテゴリなどは追加時に聞かず、振り分けの時に決める */
+let cap=null;
+function capDues(){
+  const td=todayStr(), w=dOf(td).getDay();
+  return [['','期限'],[td,'今日まで'],[addDays(td,1),'明日まで'],
+    [addDays(td,(5-w+7)%7),'金曜まで'],[addDays(td,((1-w+7)%7)||7),'来週月曜まで']];
+}
+function openCapture(){
+  editId=null; cap={today:false,due:0,memo:false,added:[]};
+  $('#modal-root').innerHTML=`<div class="overlay sheet-wrap" data-action="close-modal"><div class="sheet cap-sheet">
+    <div class="grabber-hit" data-sheet-drag="1"><div class="grabber"></div></div>
+    <div class="cap-row">
+      <input id="capTitle" class="cap-title" type="text" placeholder="思いついたことを書いて Enter" autocomplete="off" enterkeyhint="send" aria-label="タスク名">
+      <button class="cap-memo-btn" data-action="cap-memo" aria-label="メモを書く" aria-pressed="false" title="メモを書く">${ic('i-memo')}</button>
+    </div>
+    <div class="cap-memo-wrap" hidden>
+      <label class="sh-label" for="capMemo" style="display:block">具体的にやること(改行できます)</label>
+      <textarea id="capMemo" rows="4" placeholder="例: 前回の資料をコピーして、数字だけ直す"></textarea>
+    </div>
+    <div class="cap-hint" id="capHint">Enter で1件ずつ追加できます。やることを書き残したい時だけ右のメモを押します。</div>
+    <div class="cap-added" id="capAdded"></div>
+    <div class="cap-bar">
+      <button class="chip-l acc cap-chip" data-action="cap-today" aria-pressed="false">${ic('i-sun')}今日やる</button>
+      <button class="chip-l acc cap-chip" data-action="cap-due">${ic('i-cal')}<span>期限</span></button>
+      <button class="btn primary cap-add" data-action="cap-add" hidden>追加${ic('i-up')}</button>
+    </div>
+  </div></div>`;
+  fitOverlay();
+  $('#capTitle').focus();
+}
+function capRefresh(){
+  const sh=document.querySelector('.cap-sheet'); if(!sh||!cap)return;
+  const mb=sh.querySelector('.cap-memo-btn');
+  mb.classList.toggle('on',cap.memo); mb.setAttribute('aria-pressed',String(cap.memo));
+  sh.querySelector('.cap-memo-wrap').hidden=!cap.memo;
+  sh.querySelector('.cap-add').hidden=!cap.memo;
+  sh.querySelector('#capHint').hidden=cap.memo||cap.added.length>0;
+  const tb=sh.querySelector('[data-action="cap-today"]');
+  tb.classList.toggle('on',cap.today); tb.setAttribute('aria-pressed',String(cap.today));
+  const db=sh.querySelector('[data-action="cap-due"]');
+  db.classList.toggle('on',cap.due>0); db.querySelector('span').textContent=capDues()[cap.due][1];
+  sh.querySelector('#capAdded').innerHTML=cap.added.length?
+    `<div class="sh-label" style="margin:0 0 2px">いま追加した分</div>`+cap.added.slice(0,5).map(x=>`<div>${ic('i-tick')}${esc(x)}</div>`).join(''):'';
+}
+function capAdd(){
+  const ti=$('#capTitle'), mm=$('#capMemo'); if(!ti||!cap)return;
+  const raw=ti.value.trim(); if(!raw){ti.focus();return;}
+  const p=parseCapture(raw); // 入力記法もそのまま使える
+  if(!p.title){toast('タスク名が空です');return;}
+  const memo=cap.memo&&mm?mm.value.trim():'';
+  const bucket=cap.today?'today':p.bucket;
+  const t={id:uid(),title:p.title,bucket,status:'todo',category:p.category,cost:p.cost,priority:p.priority,
+    due:cap.due?capDues()[cap.due][0]:p.due,memo,order:null,createdAt:nowISO(),updatedAt:nowISO(),completedAt:null};
+  data.tasks.unshift(t); commit();
+  ti.value=''; if(mm)mm.value='';
+  cap.added.unshift(t.title+(memo?'(メモあり)':'')); cap.memo=false; cap.today=false; cap.due=0;
+  capRefresh(); ti.focus();
+  toast(BUCKET_LABEL[bucket]+'に追加しました','i-tick',{label:'元に戻す',fn:()=>{
+    removeTask(t.id); if(cap){cap.added.shift(); capRefresh();}
+  }});
+}
+/* iOS などでキーボードが出ても、シートが隠れないように表示領域に合わせる */
+function fitOverlay(){
+  const ov=document.querySelector('#modal-root .overlay'), vv=window.visualViewport;
+  if(!ov||!vv)return;
+  ov.style.top=vv.offsetTop+'px'; ov.style.height=vv.height+'px'; ov.style.bottom='auto';
+}
+if(window.visualViewport){visualViewport.addEventListener('resize',fitOverlay);visualViewport.addEventListener('scroll',fitOverlay);}
+
 function waitDays(t){
   if(!t.waitingSince)return null;
   return Math.max(0,Math.round((new Date(todayStr())-new Date(t.waitingSince))/864e5));
@@ -839,7 +1113,7 @@ function render(){renderNav();
   applySel();
 }
 function renderNav(){
-  const inboxN=data.tasks.filter(t=>t.bucket==='inbox'&&t.status!=='done').length;
+  const inboxN=live().filter(t=>t.bucket==='inbox'&&t.status!=='done').length;
   const items=[['today','i-sun','今日'],['inbox','i-inbox','Inbox'],['all','i-list','全件'],
     ['review','i-cycle','レビュー'],['log','i-check','ログ']];
   $('#nav').innerHTML=items.map(([v,icon,l])=>
@@ -878,6 +1152,8 @@ function subHtml(t,opts={}){
   if(t.category)parts.push(`<span class="cd cd${catClass(t.category)}"></span>${esc(t.category)}`);
   if(t.cost!=null)parts.push(t.cost+'h');
   if(t.due)parts.push(`<span class="${dueClass(t)}">${dueClass(t)==='overdue'?'期限超過 ':'期限 '}${fmtDue(t.due)}</span>`);
+  if(t.repeat)parts.push(esc(repeatLabel(t.repeat)));
+  if(t.startDate&&t.startDate>todayStr()&&t.status!=='done')parts.push(fmtDue(t.startDate)+'から表示');
   return parts.length?`<div class="tm-sub">${parts.join('<span class="sep">·</span>')}</div>`:'';
 }
 /* メモの印。URLを含むメモは一覧から直接開けるようリンクにする(行の高さは変えない) */
@@ -920,7 +1196,7 @@ function taskCard(t,opts={}){
     ${pri}
     <div class="task-main" data-action="expand" data-id="${t.id}">
       <div class="tm-text">
-        <div class="tm-line"><span class="title">${esc(t.title)}</span>${t.bucket==='waiting'&&!done?waitLabelHtml(t):''}${memoMarkHtml(t)}</div>
+        <div class="tm-line"><span class="title">${esc(t.title)}</span>${t.bucket==='waiting'&&!done?waitLabelHtml(t):''}${t.repeat?`<span class="rep-i" title="${repeatLabel(t.repeat)}">${ic('i-cycle')}</span>`:''}${memoMarkHtml(t)}</div>
         ${subHtml(t,opts)}
       </div>
     </div>
@@ -983,6 +1259,8 @@ function openTaskSheet(id){
     ${costSegHtml(t)}
     <div class="sh-label">期限</div>
     ${dueQuickHtml(t)}
+    <div class="sh-label">繰り返し</div>
+    <div id="repBox">${repeatHtml(t)}</div>
     <div class="sh-label">カテゴリ</div>
     ${catChipsHtml(t)}
     <div class="sh-label">メモ(URL貼付可)</div>
@@ -992,15 +1270,16 @@ function openTaskSheet(id){
       <button class="btn primary" data-action="close-modal">閉じる</button>
     </div>
   </div></div>`;
+  fitOverlay();
   render();
 }
 
 /* ---- ビュー: 今日(フォーカス) ---- */
 function viewToday(){
-  const doing=data.tasks.filter(t=>t.status==='doing').sort(byPrioCost);
-  const todays=data.tasks.filter(t=>t.bucket==='today'&&t.status==='todo').sort(byOrder);
-  const dueAlert=data.tasks.filter(t=>t.status!=='done'&&t.bucket!=='today'&&t.due&&t.due<=todayStr()).sort(byPrioCost);
-  const doneToday=data.tasks.filter(t=>t.status==='done'&&localDate(t.completedAt)===todayStr());
+  const doing=live().filter(t=>t.status==='doing').sort(byPrioCost);
+  const todays=live().filter(t=>t.bucket==='today'&&t.status==='todo').sort(byOrder);
+  const dueAlert=live().filter(t=>t.status!=='done'&&t.bucket!=='today'&&t.due&&t.due<=todayStr()).sort(byPrioCost);
+  const doneToday=live().filter(t=>t.status==='done'&&localDate(t.completedAt)===todayStr());
   let html='';
   if(dailyPending())html+=`<div class="banner">
     <div class="b-title">${ic('i-sunrise')} 今日の棚卸し</div>
@@ -1022,7 +1301,7 @@ function viewToday(){
 }
 /* ---- ビュー: Inbox ---- */
 function viewInbox(){
-  const list=data.tasks.filter(t=>t.bucket==='inbox'&&t.status!=='done').sort(byOrder);
+  const list=live().filter(t=>t.bucket==='inbox'&&t.status!=='done').sort(byOrder);
   return `<div class="section-h">${ic('i-inbox')}Inbox — 頭の中を全部ここへ<span class="count">${list.length}件</span></div>`+
     (list.length?listWrap(list.map(t=>taskCard(t,{assign:true,sortable:true})).join(''),{sortable:true})
       :`<div class="empty">${ic('i-spark','celebrate')} Inboxは空です。気になることが浮かんだら入力欄からどうぞ</div>`);
@@ -1042,12 +1321,15 @@ function viewAll(){
     <select data-filter="priority"><option value="">優先度: 全て</option>${Object.entries(PRIO_LABEL).map(([k,l])=>`<option value="${k}" ${filters.priority===k?'selected':''}>${l}</option>`).join('')}</select>
   </div>`;
   const groups=BUCKETS.map(([b,label])=>{
-    const list=data.tasks.filter(t=>t.bucket===b&&f(t))
+    const list=live().filter(t=>t.bucket===b&&f(t))
       .sort((a,c)=>STATUS_ORDER[a.status]-STATUS_ORDER[c.status]||byOrder(a,c));
     if(!list.length)return '';
     return section(ic(BUCKET_ICON[b])+label,list,{sortable:true});
   }).join('');
-  return bar+(groups||'<div class="empty">条件に合うタスクがありません</div>');
+  const td=todayStr();
+  const later=data.tasks.filter(t=>t.startDate&&t.startDate>td&&t.status!=='done').sort((a,c)=>a.startDate.localeCompare(c.startDate));
+  const upcoming=later.length?section(ic('i-cycle')+'次の回(表示日になると「今日」に出ます)',later,{}):'';
+  return bar+(groups||'<div class="empty">条件に合うタスクがありません</div>')+upcoming;
 }
 /* ---- ビュー: レビュー選択 / 毎日の棚卸し ---- */
 let daily=null;
@@ -1066,8 +1348,8 @@ function dailyStreak(){
   return n;
 }
 function reviewChooser(){
-  const carryN=data.tasks.filter(t=>t.bucket==='today'&&t.status!=='done').length;
-  const inboxN=data.tasks.filter(t=>t.bucket==='inbox'&&t.status!=='done').length;
+  const carryN=live().filter(t=>t.bucket==='today'&&t.status!=='done').length;
+  const inboxN=live().filter(t=>t.bucket==='inbox'&&t.status!=='done').length;
   const streak=dailyStreak();
   return `<div class="section-h">${ic('i-cycle')}レビュー</div>
     <div class="chooser">
@@ -1083,8 +1365,8 @@ function reviewChooser(){
 }
 function startDaily(){
   daily={stage:1,idx:0,i2:0,
-    carry:data.tasks.filter(t=>t.bucket==='today'&&t.status!=='done').map(t=>t.id),
-    inbox:data.tasks.filter(t=>t.bucket==='inbox'&&t.status!=='done').map(t=>t.id)};
+    carry:live().filter(t=>t.bucket==='today'&&t.status!=='done').map(t=>t.id),
+    inbox:live().filter(t=>t.bucket==='inbox'&&t.status!=='done').map(t=>t.id)};
 }
 function dailyCurrent(){
   while(daily.idx<daily.carry.length){
@@ -1146,8 +1428,8 @@ function viewDaily(){
       </div>`;
   }
   // stage 3: 今週から今日へ引き上げて確定
-  const week=data.tasks.filter(t=>t.bucket==='week'&&t.status!=='done').sort(byPrioCost);
-  const today=data.tasks.filter(t=>t.bucket==='today'&&t.status!=='done');
+  const week=live().filter(t=>t.bucket==='week'&&t.status!=='done').sort(byPrioCost);
+  const today=live().filter(t=>t.bucket==='today'&&t.status!=='done');
   let html=`<div class="section-h">${ic('i-sunrise')}今日の棚卸し ③今日やる分を選ぶ</div>
     <p class="empty" style="text-align:left;padding:4px">現在「今日」は ${today.length}件(${sumCost(today)}h)。余力があれば「今週」から引き上げましょう。</p>`;
   html+=week.length?listWrap(week.map(t=>taskCard(t,{pullToday:true})).join('')):'<div class="empty">「今週」は空です</div>';
@@ -1158,7 +1440,7 @@ function viewDaily(){
 }
 /* ---- ビュー: 週次レビュー ---- */
 function startReview(){
-  review={stage:1,queue:data.tasks.filter(t=>t.bucket==='inbox'&&t.status!=='done').map(t=>t.id),idx:0,processed:0};
+  review={stage:1,queue:live().filter(t=>t.bucket==='inbox'&&t.status!=='done').map(t=>t.id),idx:0,processed:0};
   if(!review.queue.length)review.stage=2;
 }
 function reviewCurrent(){
@@ -1202,13 +1484,13 @@ function viewReview(){
       </div>`;
   }
   if(review.stage===2){
-    const week=data.tasks.filter(t=>t.bucket==='week'&&t.status!=='done').sort(byPrioCost);
-    const todayN=data.tasks.filter(t=>t.bucket==='today'&&t.status!=='done');
+    const week=live().filter(t=>t.bucket==='week'&&t.status!=='done').sort(byPrioCost);
+    const todayN=live().filter(t=>t.bucket==='today'&&t.status!=='done');
     let html=`<div class="section-h">${ic('i-tasks')}週次レビュー ②「今週」の棚卸し<span class="count">${week.length}件</span></div>
       <p class="empty" style="text-align:left;padding:4px">各タスクを見直して、着手するものは「今日」へ、当面やらないものは「あとで」へ。現在「今日」には未完了 ${todayN.length}件(${sumCost(todayN)}h)あります。</p>`;
     html+=week.length?listWrap(week.map(t=>taskCard(t,{assignTo:['today','later']})).join(''))
       :'<div class="empty">「今週」は空です</div>';
-    const waiting=data.tasks.filter(t=>t.bucket==='waiting'&&t.status!=='done')
+    const waiting=live().filter(t=>t.bucket==='waiting'&&t.status!=='done')
       .sort((a,c)=>(a.waitingSince||'').localeCompare(c.waitingSince||''));
     if(waiting.length){
       html+=`<div class="section-h">${ic('i-wait')}連絡待ちの確認<span class="count">${waiting.length}件</span></div>
@@ -1239,10 +1521,10 @@ function costByCat(list){
   return m;
 }
 function categoryHoursChart(){
-  const doneIn=k=>data.tasks.filter(t=>t.status==='done'&&t.completedAt&&isoWeekKey(t.completedAt)===k);
+  const doneIn=k=>live().filter(t=>t.status==='done'&&t.completedAt&&isoWeekKey(t.completedAt)===k);
   const thisWeek=doneIn(isoWeekKey(new Date()));
   const lastWeek=doneIn(isoWeekKey(new Date(Date.now()-7*864e5)));
-  const overdue=data.tasks.filter(t=>t.status!=='done'&&t.due&&t.due<todayStr());
+  const overdue=live().filter(t=>t.status!=='done'&&t.due&&t.due<todayStr());
   const overdueLine=`期限切れの未完了: ${overdue.length}件${overdue.length?'(全件ビューで確認を)':''}`;
 
   if(!thisWeek.length)
@@ -1504,7 +1786,7 @@ function joinCancel(){
 
 /* ================= モーダル: 設定 / 初期設定 ================= */
 function closeModal(){
-  $('#modal-root').innerHTML='';
+  $('#modal-root').innerHTML=''; cap=null;
   if(editId){editId=null; render();} // シートを閉じたタイミングで移動・変更をリストへ反映
 }
 function openWizard(firstRun,preset){
@@ -1670,7 +1952,12 @@ document.addEventListener('click',e=>{
       filters.status.has(v)?filters.status.delete(v):filters.status.add(v);
       render(); break;}
     case 'sync-now': syncNow(); break;
-    case 'fab-add':{const c=$('#capture'); c.focus(); window.scrollTo({top:0,behavior:'smooth'}); break;}
+    case 'fab-add': openCapture(); break;
+    case 'cap-memo': if(cap){cap.memo=!cap.memo; capRefresh(); const f=cap.memo&&$('#capTitle').value.trim()?$('#capMemo'):$('#capTitle'); f.focus();} break;
+    case 'cap-today': if(cap){cap.today=!cap.today; capRefresh();} break;
+    case 'cap-due': if(cap){cap.due=(cap.due+1)%capDues().length; capRefresh();} break;
+    case 'cap-add': capAdd(); break;
+    case 'rep': if(editId)setRepeat(editId,el.dataset.k,el.dataset.v); break;
     case 'open-settings': openSettings(); break;
     case 'close-modal': if(e.target===el||el.tagName==='BUTTON'){ if(config)closeModal(); } break;
     case 'open-help': openHelp(); break;
@@ -1744,6 +2031,7 @@ document.addEventListener('change',e=>{
     r.readAsText(f); return;
   }
   if(el.dataset.filter!=null){filters[el.dataset.filter]=el.value; render(); return;}
+  if(el.dataset.rep&&editId){setRepeat(editId,el.dataset.rep,el.value); return;}
   const f=el.dataset.field; if(!f)return;
   const id=el.dataset.id; let v=el.value;
   if(f==='category'){
@@ -2062,6 +2350,8 @@ document.addEventListener('keydown',e=>{
   const tag=(e.target.tagName||'').toLowerCase();
   const typing=tag==='input'||tag==='textarea'||tag==='select';
   if(e.key==='Enter'&&e.target.id==='sharePass'){e.preventDefault();shareMake();return;}
+  if(e.key==='Enter'&&e.target.id==='capTitle'){e.preventDefault();capAdd();return;}
+  if(e.key==='Enter'&&e.target.id==='capMemo'&&(e.metaKey||e.ctrlKey)){e.preventDefault();capAdd();return;}
   if(e.key==='Enter'&&e.target.id==='joinPass'){e.preventDefault();joinConnect();return;}
   const modalOpen=!!document.querySelector('#modal-root .overlay');
   if(e.key==='Escape'){
