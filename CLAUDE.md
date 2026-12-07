@@ -19,7 +19,8 @@
 ## データモデル
 
 - tasks.json: `{version:1, categories:[...], tasks:[...]}`
-- タスク: `id, title, bucket(inbox/today/week/later/someday), status(todo/doing/done), category, cost(工数h), priority(high/mid/low/null), due(YYYY-MM-DD), memo, order(null=優先度順), createdAt, updatedAt, completedAt`
+- タスク: `id, title, bucket(inbox/today/week/later/someday/waiting), status(todo/doing/done), category, cost(工数h), priority(high/mid/low/null), due(YYYY-MM-DD), memo, order(null=優先度順), createdAt, updatedAt, completedAt`。連絡待ち(`waiting`)のときだけ `waitingFor`(相手。任意)・`waitingSince`(YYYY-MM-DD)を持つ
+- データ用リポジトリが公開(Public)だと同期を止める(`ensurePrivateRepo`)。このガードを外さない
 - 項目を足すときは、古いデータ(項目なし)でも動くようにする。`normalize()` を通る前提を崩さない
 
 ## 同期(壊すと複数端末でデータが消えるので慎重に)

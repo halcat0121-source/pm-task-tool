@@ -282,7 +282,7 @@
   .seg button.on{background:var(--card);color:var(--text);font-weight:600;box-shadow:0 1px 3px rgba(0,0,0,.14)}
   /* 選択肢ごとの色ドット(未選択でも意味が見える) */
   .seg button[data-v="today"]::before,.seg button[data-v="week"]::before,.seg button[data-v="later"]::before,
-  .seg button[data-v="someday"]::before,.seg button[data-v="inbox"]::before,
+  .seg button[data-v="someday"]::before,.seg button[data-v="inbox"]::before,.seg button[data-v="waiting"]::before,
   .seg button[data-v="doing"]::before,.seg button[data-v="done"]::before,
   .seg button[data-v="high"]::before,.seg button[data-v="mid"]::before,.seg button[data-v="low"]::before{
     content:'';display:inline-block;width:7px;height:7px;border-radius:99px;margin-right:4px;vertical-align:1px}
@@ -291,6 +291,7 @@
   .seg button[data-v="week"]::before{background:var(--accent)}
   .seg button[data-v="later"]::before{background:var(--accent)}
   .seg button[data-v="someday"]::before{background:var(--muted)}
+  .seg button[data-v="waiting"]::before{background:var(--muted)}
   .seg button[data-v="doing"]::before{background:var(--ok)}
   .seg button[data-v="done"]::before{background:var(--ok)}
   .seg button[data-v="high"]::before{background:var(--danger)}
@@ -343,6 +344,10 @@
   .review-btns{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:14px}
   .review-btns .btn{padding:12px}
   .review-sub{display:flex;gap:8px;justify-content:center;margin-top:10px}
+  .clarify-row{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}
+  .clarify-row .btn{padding:10px;font-size:12.5px}
+  .wait-who{display:inline-flex;align-items:center;gap:3px;margin-left:8px;font-size:12px;color:var(--muted);white-space:nowrap;flex-shrink:0}
+  .wait-who .ico{width:13px;height:13px}
   .review-sub button{font-size:12px;color:var(--muted);text-decoration:underline}
   .review-done{font-size:15px;text-align:center;padding:26px 0 6px}
 
@@ -539,6 +544,7 @@
   <symbol id="i-spark" viewBox="0 0 24 24"><path d="M12 3.5l1.9 5.2 5.6.2-4.4 3.5 1.5 5.4L12 14.7l-4.6 3.1 1.5-5.4-4.4-3.5 5.6-.2z"/></symbol>
   <symbol id="i-flame" viewBox="0 0 24 24"><path d="M12 21a6 6 0 0 0 6-6c0-3.5-2.5-5.5-3.5-9-2 1.5-3 3.5-3 5.5-1-.5-1.8-1.6-2-3C7.5 10 6 12.3 6 15a6 6 0 0 0 6 6z"/></symbol>
   <symbol id="i-sortdown" viewBox="0 0 24 24"><path d="M4 6.5h10M4 12h7M4 17.5h4M17.5 5v13M14 14.5l3.5 3.5 3.5-3.5"/></symbol>
+  <symbol id="i-wait" viewBox="0 0 24 24"><path d="M7 3.5h10M7 20.5h10M8 3.5v3.2a4 4 0 0 0 1.6 3.2L12 12l2.4-2.1A4 4 0 0 0 16 6.7V3.5M8 20.5v-3.2a4 4 0 0 1 1.6-3.2L12 12l2.4 2.1a4 4 0 0 1 1.6 3.2v3.2"/></symbol>
 </svg>
 <header>
   <div class="topbar">
@@ -562,9 +568,9 @@
 'use strict';
 /* ================= 定数 ================= */
 const LS_CONFIG='pmtt.config', LS_CACHE='pmtt.cache', LS_TOMB='pmtt.tombstones';
-const BUCKETS=[['inbox','Inbox'],['today','今日'],['week','今週'],['later','あとで'],['someday','いつか']];
+const BUCKETS=[['inbox','Inbox'],['today','今日'],['week','今週'],['later','あとで'],['someday','いつか'],['waiting','連絡待ち']];
 const BUCKET_LABEL=Object.fromEntries(BUCKETS);
-const BUCKET_ICON={inbox:'i-inbox',today:'i-sun',week:'i-cal',later:'i-moon',someday:'i-cloud'};
+const BUCKET_ICON={inbox:'i-inbox',today:'i-sun',week:'i-cal',later:'i-moon',someday:'i-cloud',waiting:'i-wait'};
 const PRIO_ICON={high:'i-up',mid:'i-eq',low:'i-down'};
 /* 線アイコンを1か所で生成する(絵文字はUIに使わない) */
 function ic(id,cls){return `<svg class="ico ${cls||''}" aria-hidden="true"><use href="#${id}"/></svg>`;}
@@ -692,6 +698,19 @@ function removeTask(id){
   tombstones[id]=nowISO(); commit();
 }
 function commit(){dirty=true; saveLocal(); schedulePush(); render();}
+/* 連絡待ちへ移す。相手(任意)と依頼日を残し、週次レビューで催促の判断に使う。取消なら false */
+function setWaiting(id){
+  const t=byId(id); if(!t)return false;
+  const who=prompt('誰(何)の返事待ちですか?(空欄のままでもOK)',t.waitingFor||'');
+  if(who===null)return false;
+  patchTask(id,{bucket:'waiting',waitingFor:who.trim()||null,
+    waitingSince:t.bucket==='waiting'&&t.waitingSince?t.waitingSince:todayStr()});
+  return true;
+}
+function waitDays(t){
+  if(!t.waitingSince)return null;
+  return Math.max(0,Math.round((new Date(todayStr())-new Date(t.waitingSince))/864e5));
+}
 
 /* ================= 同期(GitHub Contents API) ================= */
 function apiUrl(){return `https://api.github.com/repos/${config.owner}/${config.repo}/contents/${config.path||'tasks.json'}`;}
@@ -714,6 +733,27 @@ function mergeData(remote,local){
   const cats=[...r.categories]; for(const c of l.categories) if(!cats.includes(c)) cats.push(c);
   return {version:1,categories:cats,tasks:[...map.values()]};
 }
+/* データ用リポジトリが公開になっていたら同期しない(タスクには社内情報が入るため)。
+   非公開と確認できた結果だけ覚え、公開・未確認は毎回確かめ直す */
+let repoPrivateOk=false;
+async function repoVisibility(owner,repo,tok){
+  try{
+    const r=await fetch(`https://api.github.com/repos/${owner}/${repo}`,{headers:ghHeaders(tok),cache:'no-store'});
+    if(!r.ok)return 'unknown';
+    const j=await r.json();
+    return j.private===true?'private':j.private===false?'public':'unknown';
+  }catch(e){return 'unknown';}
+}
+function publicRepoMsg(owner,repo){
+  return `データ用リポジトリ ${owner}/${repo} が「公開」になっているため同期を止めました。タスクが誰でも見られる状態です。GitHub でこのリポジトリを Private にするか、設定→接続設定を変更 で非公開のリポジトリ(pm-task-data)を指定してください`;
+}
+async function ensurePrivateRepo(){
+  if(repoPrivateOk)return true;
+  const v=await repoVisibility(config.owner,config.repo);
+  if(v==='public'){setSync('error',publicRepoMsg(config.owner,config.repo)); return false;}
+  if(v==='private')repoPrivateOk=true;
+  return true; // 未確認(オフライン等)は通常の同期処理のエラー表示に任せる
+}
 let syncState={status:'local',msg:''};
 function setSync(status,msg){
   syncState={status,msg:msg||''};
@@ -728,6 +768,7 @@ function setSync(status,msg){
 }
 async function pull(opts={}){
   if(!isGithub()||syncing)return;
+  if(!(await ensurePrivateRepo()))return;
   setSync('syncing');
   try{
     const headers=ghHeaders();
@@ -746,6 +787,7 @@ async function pull(opts={}){
 }
 async function push(){
   if(!isGithub()||!dirty||syncing)return;
+  if(!(await ensurePrivateRepo()))return;
   syncing=true; setSync('syncing');
   try{
     for(let attempt=0;attempt<3;attempt++){
@@ -845,6 +887,11 @@ function memoMarkHtml(t){
   if(url)return `<a class="memo-i memo-link" href="${esc(url)}" target="_blank" rel="noopener" title="${esc(t.memo)}">${ic('i-link')}</a>`;
   return `<span class="memo-i" title="${esc(t.memo)}">${ic('i-note')}</span>`;
 }
+function waitLabelHtml(t){
+  const d=waitDays(t);
+  const parts=[t.waitingFor?esc(t.waitingFor):'',d!=null?d+'日':''].filter(Boolean);
+  return parts.length?`<span class="wait-who" title="連絡待ち">${ic('i-wait')}${parts.join('・')}</span>`:'';
+}
 /* ホバー/選択時だけ出すクイック操作。着手⇄戻す+現在地以外へのバケット移動2択 */
 function qaHtml(t,opts){
   if(t.status==='done'||opts.assign)return '';
@@ -852,14 +899,14 @@ function qaHtml(t,opts){
     ?`<button class="chip" data-action="qa-status" data-id="${t.id}" title="未着手に戻す">${ic('i-pause')}戻す</button>`
     :`<button class="chip" data-action="qa-status" data-id="${t.id}" title="進行中にする">${ic('i-play')}着手</button>`;
   const targets={today:['week','later'],week:['today','later'],later:['today','week'],
-    someday:['today','week'],inbox:['today','week']}[t.bucket]||[];
+    someday:['today','week'],inbox:['today','week'],waiting:['today']}[t.bucket]||[];
   const mv=targets.map(b=>
     `<button class="chip" data-action="assign" data-id="${t.id}" data-bucket="${b}" title="${BUCKET_LABEL[b]}へ移動">${ic('i-right')}${BUCKET_LABEL[b]}</button>`).join('');
   return `<div class="qa">${st}${mv}</div>`;
 }
 function taskCard(t,opts={}){
   const done=t.status==='done';
-  const buckets=opts.assign?['today','week','later','someday']
+  const buckets=opts.assign?['today','week','later','someday','waiting']
     :opts.assignTo?opts.assignTo
     :opts.pullToday&&t.bucket!=='today'?['today']:null;
   const assign=buckets?`<div class="assign-row">${buckets.map(b=>
@@ -873,7 +920,7 @@ function taskCard(t,opts={}){
     ${pri}
     <div class="task-main" data-action="expand" data-id="${t.id}">
       <div class="tm-text">
-        <div class="tm-line"><span class="title">${esc(t.title)}</span>${memoMarkHtml(t)}</div>
+        <div class="tm-line"><span class="title">${esc(t.title)}</span>${t.bucket==='waiting'&&!done?waitLabelHtml(t):''}${memoMarkHtml(t)}</div>
         ${subHtml(t,opts)}
       </div>
     </div>
@@ -927,7 +974,7 @@ function openTaskSheet(id){
     <div class="grabber-hit" data-sheet-drag="1"><div class="grabber"></div></div>
     <input class="sh-title" data-field="title" data-id="${t.id}" value="${esc(t.title)}" placeholder="タスク名">
     <div class="sh-label">バケット</div>
-    ${segHtml('bucket',[['inbox','Inbox'],['today','今日'],['week','今週'],['later','あとで'],['someday','いつか']],t.bucket)}
+    ${segHtml('bucket',[['inbox','Inbox'],['today','今日'],['week','今週'],['later','あとで'],['someday','いつか'],['waiting','待ち']],t.bucket)}
     <div class="sh-label">ステータス</div>
     ${segHtml('status',[['todo','未着手'],['doing','進行中'],['done','完了']],t.status)}
     <div class="sh-label">優先度</div>
@@ -1030,7 +1077,7 @@ function reviewChooser(){
       </button>
       <button class="choose-card" data-action="review-weekly">
         <div class="c-title">${ic('i-tasks')} 週次レビュー <span style="font-weight:400;font-size:11px;color:var(--muted)">週1回5〜10分</span></div>
-        <div class="c-sub">Inboxゼロ化 → 「今週」の棚卸し → カテゴリ別工数で振り返り</div>
+        <div class="c-sub">Inboxゼロ化 → 「今週」と連絡待ちの棚卸し → カテゴリ別工数で振り返り</div>
       </button>
     </div>`;
 }
@@ -1079,7 +1126,7 @@ function viewDaily(){
     const remain=daily.inbox.length-daily.i2;
     return `<div class="section-h">${ic('i-sunrise')}今日の棚卸し ②Inboxを空にする</div>
       <div class="review-card">
-        <div class="review-progress">残り ${remain} 件</div>
+        <div class="review-progress">残り ${remain} 件 — 次の行動は何?2分で済むなら今やる</div>
         <div class="rc-title">${esc(t.title)}</div>
         ${t.memo?`<div class="rc-memo">${linkify(t.memo)}</div>`:''}
         <div class="review-btns">
@@ -1087,6 +1134,10 @@ function viewDaily(){
           <button class="btn" data-action="daily-inbox-assign" data-bucket="week">${ic('i-cal')} 今週やる</button>
           <button class="btn" data-action="daily-inbox-assign" data-bucket="later">${ic('i-moon')} あとで</button>
           <button class="btn" data-action="daily-inbox-assign" data-bucket="someday">${ic('i-cloud')} いつか/たぶん</button>
+        </div>
+        <div class="clarify-row">
+          <button class="btn" data-action="clarify-2min" data-flow="daily">${ic('i-check')} 2分で済む → やって完了</button>
+          <button class="btn" data-action="clarify-wait" data-flow="daily">${ic('i-wait')} 連絡待ちにする</button>
         </div>
         <div class="review-sub">
           <button data-action="daily-inbox-delete">${ic('i-trash')} やらない(削除)</button>
@@ -1131,7 +1182,7 @@ function viewReview(){
     const remain=review.queue.length-review.idx;
     return `<div class="section-h">${ic('i-tasks')}週次レビュー ①Inboxの振り分け</div>
       <div class="review-card">
-        <div class="review-progress">残り ${remain} 件</div>
+        <div class="review-progress">残り ${remain} 件 — 次の行動は何?2分で済むなら今やる</div>
         <div class="rc-title">${esc(t.title)}</div>
         ${t.memo?`<div class="rc-memo">${linkify(t.memo)}</div>`:''}
         <div class="review-btns">
@@ -1139,6 +1190,10 @@ function viewReview(){
           <button class="btn" data-action="review-assign" data-bucket="week">${ic('i-cal')} 今週やる</button>
           <button class="btn" data-action="review-assign" data-bucket="later">${ic('i-moon')} あとで</button>
           <button class="btn" data-action="review-assign" data-bucket="someday">${ic('i-cloud')} いつか/たぶん</button>
+        </div>
+        <div class="clarify-row">
+          <button class="btn" data-action="clarify-2min" data-flow="review">${ic('i-check')} 2分で済む → やって完了</button>
+          <button class="btn" data-action="clarify-wait" data-flow="review">${ic('i-wait')} 連絡待ちにする</button>
         </div>
         <div class="review-sub">
           <button data-action="review-delete">${ic('i-trash')} やらない(削除)</button>
@@ -1153,6 +1208,13 @@ function viewReview(){
       <p class="empty" style="text-align:left;padding:4px">各タスクを見直して、着手するものは「今日」へ、当面やらないものは「あとで」へ。現在「今日」には未完了 ${todayN.length}件(${sumCost(todayN)}h)あります。</p>`;
     html+=week.length?listWrap(week.map(t=>taskCard(t,{assignTo:['today','later']})).join(''))
       :'<div class="empty">「今週」は空です</div>';
+    const waiting=data.tasks.filter(t=>t.bucket==='waiting'&&t.status!=='done')
+      .sort((a,c)=>(a.waitingSince||'').localeCompare(c.waitingSince||''));
+    if(waiting.length){
+      html+=`<div class="section-h">${ic('i-wait')}連絡待ちの確認<span class="count">${waiting.length}件</span></div>
+        <p class="empty" style="text-align:left;padding:4px">返事が来たものは◯で完了に。催促するものは「今日」へ移して、今日の行動にしましょう。</p>`;
+      html+=listWrap(waiting.map(t=>taskCard(t,{assignTo:['today']})).join(''));
+    }
     html+=`<div style="text-align:center;margin:16px 0"><button class="btn primary" data-action="review-next">次へ: 今週の振り返り →</button></div>`;
     return html;
   }
@@ -1469,10 +1531,15 @@ async function wizardTest(){
   if(!owner||!repo||!token){msg.className='err';msg.textContent='3項目すべて入力してください';return;}
   msg.className='';msg.textContent='接続中…';
   try{
+    if(await repoVisibility(owner,repo,token)==='public'){
+      msg.className='err';
+      msg.textContent=`${owner}/${repo} は公開リポジトリです。タスクが誰でも見られてしまうため接続できません。データ用には非公開(Private)のリポジトリを指定してください`;
+      return;
+    }
     const res=await fetch(`https://api.github.com/repos/${owner}/${repo}/contents/tasks.json`,{headers:ghHeaders(token),cache:'no-store'});
     if(res.ok){
       const body=await res.json();
-      config={mode:'github',owner,repo,token,path:'tasks.json'}; saveConfig();
+      config={mode:'github',owner,repo,token,path:'tasks.json'}; saveConfig(); repoPrivateOk=false;
       const remote=JSON.parse(b64decode(body.content));
       // 端末にデータがあればマージしてリモートへ反映、なければリモートを採用
       const hadLocal=data.tasks.length>0;
@@ -1566,6 +1633,9 @@ document.addEventListener('click',e=>{
       }
       el.parentElement.querySelectorAll('button').forEach(b=>b.classList.toggle('on',b===el));
       if(f==='status')setStatusTask(editId,v);
+      else if(f==='bucket'&&v==='waiting'){
+        if(!setWaiting(editId))el.parentElement.querySelectorAll('button').forEach(b=>b.classList.toggle('on',b.dataset.v===byId(editId).bucket));
+      }
       else if(f==='bucket')patchTask(editId,{bucket:v});
       else if(f==='priority')patchTask(editId,{priority:v||null});
       else if(f==='cost')patchTask(editId,{cost:v===''?null:Number(v)});
@@ -1590,7 +1660,8 @@ document.addEventListener('click',e=>{
       if(wrap)wrap.outerHTML=catChipsHtml(byId(editId));
       break;}
     case 'delete': if(confirm('このタスクを削除しますか?')){removeTask(id); closeModal();} break;
-    case 'assign': patchTask(id,{bucket:el.dataset.bucket}); toast(BUCKET_LABEL[el.dataset.bucket]+' へ移動'); break;
+    case 'assign': if(el.dataset.bucket==='waiting'){if(setWaiting(id))toast('連絡待ち へ移動');break;}
+      patchTask(id,{bucket:el.dataset.bucket}); toast(BUCKET_LABEL[el.dataset.bucket]+' へ移動'); break;
     case 'sort-reset':{
       const list=el.closest('.section-h').nextElementSibling;
       const ids=list?[...list.querySelectorAll(':scope > .task[data-tid]')].map(x=>x.dataset.tid):[];
@@ -1617,6 +1688,15 @@ document.addEventListener('click',e=>{
     case 'review-assign':{const t=reviewCurrent(); if(t){review.idx++; review.processed++; patchTask(t.id,{bucket:el.dataset.bucket});} break;}
     case 'review-delete':{const t=reviewCurrent(); if(t&&confirm('「'+t.title+'」を削除しますか?')){review.idx++; review.processed++; removeTask(t.id);} break;}
     case 'review-skip': review.idx++; render(); break;
+    case 'clarify-2min':{const flow=el.dataset.flow, t=flow==='daily'?dailyInboxCurrent():reviewCurrent(); if(!t)break;
+      if(flow==='daily')daily.i2++; else{review.idx++; review.processed++;}
+      setStatusTask(t.id,'done'); toast('完了にしました(2分ルール)'); break;}
+    case 'clarify-wait':{const flow=el.dataset.flow, t=flow==='daily'?dailyInboxCurrent():reviewCurrent(); if(!t)break;
+      // 先に進めてから移す(移した直後の再描画で次の項目を飛ばさないため)。取消なら戻す
+      if(flow==='daily')daily.i2++; else{review.idx++; review.processed++;}
+      if(!setWaiting(t.id)){ if(flow==='daily')daily.i2--; else{review.idx--; review.processed--;} }
+      break;}
+
     case 'review-next': review.stage++; editId=null; render(); break;
     case 'review-finish': view='today'; review=null; render(); break;
     case 'review-restart': startReview(); render(); break;
@@ -1693,8 +1773,8 @@ document.addEventListener('change',e=>{
 function parseCapture(raw){
   let s=' '+raw.replace(/　/g,' ')+' ';
   const out={title:'',bucket:'inbox',priority:null,cost:null,due:null,category:null};
-  const bm={'今日':'today','今週':'week','あとで':'later','いつか':'someday'};
-  s=s.replace(/\s[@＠](今日|今週|あとで|いつか)(?=\s)/g,(m,b)=>{out.bucket=bm[b];return ' ';});
+  const bm={'今日':'today','今週':'week','あとで':'later','いつか':'someday','待ち':'waiting','連絡待ち':'waiting'};
+  s=s.replace(/\s[@＠](今日|今週|あとで|いつか|連絡待ち|待ち)(?=\s)/g,(m,b)=>{out.bucket=bm[b];return ' ';});
   const pm={'高':'high','1':'high','中':'mid','2':'mid','低':'low','3':'low'};
   s=s.replace(/\s[!！](高|中|低|[123])(?=\s)/g,(m,p)=>{out.priority=pm[p];return ' ';});
   s=s.replace(/\s(\d+(?:\.\d+)?)[hH](?=\s)/g,(m,c)=>{out.cost=Number(c);return ' ';});
@@ -1709,6 +1789,13 @@ function parseCapture(raw){
     return m;});
   out.title=s.replace(/\s+/g,' ').trim();
   return out;
+}
+function taskFromCapture(p){
+  const t={id:uid(),title:p.title,bucket:p.bucket,status:'todo',category:p.category,
+    cost:p.cost,priority:p.priority,due:p.due,memo:'',order:null,
+    createdAt:nowISO(),updatedAt:nowISO(),completedAt:null};
+  if(p.bucket==='waiting'){t.waitingFor=null; t.waitingSince=todayStr();}
+  return t;
 }
 function renderCaptureHint(){
   const el=$('#captureHint'), v=$('#capture').value;
@@ -1730,10 +1817,7 @@ $('#capture').addEventListener('keydown',e=>{
     const v=e.target.value.trim(); if(!v)return;
     const p=parseCapture(v);
     if(!p.title){toast('タスク名が空です');return;}
-    const t={id:uid(),title:p.title,bucket:p.bucket,status:'todo',category:p.category,
-      cost:p.cost,priority:p.priority,due:p.due,memo:'',order:null,
-      createdAt:nowISO(),updatedAt:nowISO(),completedAt:null};
-    data.tasks.unshift(t); commit();
+    data.tasks.unshift(taskFromCapture(p)); commit();
     e.target.value=''; renderCaptureHint();
     toast(BUCKET_LABEL[p.bucket]+' に追加しました');
   }else if(e.key==='Escape'&&e.target.value){
@@ -1956,7 +2040,7 @@ function openHelp(){
     </div>
     <h3>入力記法(入力欄にそのまま書く)</h3>
     <div class="help-grid">
-      <span><kbd>@今日</kbd></span><span>バケット指定(@今週 @あとで @いつか)</span>
+      <span><kbd>@今日</kbd></span><span>バケット指定(@今週 @あとで @いつか @待ち)</span>
       <span><kbd>!高</kbd></span><span>優先度(!中 !低 または !1 !2 !3)</span>
       <span><kbd>0.5h</kbd></span><span>コスト(工数)</span>
       <span><kbd>&gt;7/25</kbd></span><span>期限(過去の日付は翌年扱い)</span>
