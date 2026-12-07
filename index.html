@@ -12,6 +12,10 @@
 <meta name="apple-mobile-web-app-title" content="PMタスク">
 <meta name="format-detection" content="telephone=no">
 <title>PMタスク — GTD</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="icon" href="icons/favicon-32.png" sizes="32x32" type="image/png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <style>
   /* 色の役割を固定する:
      青=操作できる/現在地 · 緑=進行中 · 赤=期限超過のみ · 橙=優先度高 · 灰=分類と補足
@@ -2402,6 +2406,9 @@ if(!config){openWizard(true); setSync('local');}
 else if(isGithub()){pull({force:true});}
 else setSync('local');
 if(joinBlob)openJoin();
+
+/* アプリとしてインストールできるように(https のときだけ。データ通信には関与しない) */
+if('serviceWorker' in navigator&&(location.protocol==='https:'||location.hostname==='localhost'))navigator.serviceWorker.register('sw.js').catch(()=>{});
 </script>
 </body>
 </html>
