@@ -2107,11 +2107,6 @@ function renderCaptureHint(){
   el.classList.add('show');
 }
 $('#capture').addEventListener('input',renderCaptureHint);
-/* スマホ: 上の入力欄をタップしても「すぐメモ」シートを開く(＋ボタンと同じ入口にそろえる) */
-const capMQ=matchMedia('(max-width:600px),(hover:none) and (pointer:coarse)');
-const capSync=()=>{$('#capture').readOnly=capMQ.matches;};
-capSync(); capMQ.addEventListener('change',capSync);
-$('#capture').addEventListener('click',()=>{if(capMQ.matches)openCapture();});
 $('#capture').addEventListener('keydown',e=>{
   if(e.isComposing||e.keyCode===229)return;
   if(e.key==='Enter'){
