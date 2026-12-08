@@ -22,6 +22,7 @@
 - tasks.json: `{version:1, categories:[...], tasks:[...]}`
 - タスク: `id, title, bucket(inbox/today/week/later/someday/waiting), status(todo/doing/done), category, cost(工数h), priority(high/mid/low/null), due(YYYY-MM-DD), memo, order(null=優先度順), createdAt, updatedAt, completedAt`。連絡待ち(`waiting`)のときだけ `waitingFor`(相手。任意)・`waitingSince`(YYYY-MM-DD)を持つ
 - 繰り返し: `repeat{freq(daily/weekly/biweekly/monthly), dow, mode(day/bday/last), day, lead(早めに出す日数), anchor(隔週の基準日), sid(系列id), spawned(作った次回のid)}`。完了時に `spawnNext()` が次の回を作る。次回のidは `sid@期限日` の決定的な値にして、2端末で同時に完了しても重複しないようにしている(戻すと `unspawn()` が未編集なら消す)
+- 小タスク: `subs[{id,title,done}]`(任意。古いデータは項目なし→`subsOf(t)` で読む)。編集シートのタイトル直下で追加・チェック、一覧はタイトル横に `2/5`。全部チェックしても親は自動完了しない。繰り返しの次回にはチェックを外して引き継ぐ
 - `startDate`(YYYY-MM-DD): この日まで一覧に出さない(`live()` で除外。全件の「次の回」には出す)。一覧の集計は `data.tasks` ではなく `live()` を使う。繰り返し設定時は表示日が先なら `startDate` を立てて bucket=today にする(日付で自動的に今日へ出す)。表示日前の回をバケット移動・着手したら `startDate` を消してすぐ出す
 - 編集シートの繰り返し欄は普段は折りたたみ(`.rep-toggle` で開く。ユーザー希望)
 - 営業日 = 土日・国民の祝日(`jpHolidays()` でコード内計算。振替休日・国民の休日を含む)・12/29〜1/3 を除く。会社独自の休日は扱わない(ユーザー判断)
