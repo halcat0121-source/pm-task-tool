@@ -101,6 +101,13 @@
   .ico{width:16px;height:16px;flex:none;fill:none;stroke:currentColor;stroke-width:1.7;
     stroke-linecap:round;stroke-linejoin:round;vertical-align:-2px}
   #capture{border-radius:12px;padding:11px 15px;box-shadow:var(--shadow-sm)}
+  /* 上の入力欄の右端: メモ付きの「すぐメモ」シートを開く(PC・スマホ共通) */
+  .cap-wrap{position:relative}
+  .cap-wrap #capture{width:100%;padding-right:52px}
+  .cap-open{position:absolute;right:4px;top:50%;transform:translateY(-50%);width:40px;height:40px;border-radius:9px;
+    display:flex;align-items:center;justify-content:center;color:var(--muted)}
+  .cap-open .ico{width:19px;height:19px}
+  @media (hover:hover){.cap-open:hover{background:var(--accent-soft);color:var(--accent)}}
   #captureHint{display:none;flex-wrap:wrap;gap:5px;padding:7px 2px 0}
   #captureHint.show{display:flex}
   #captureHint .chip{cursor:default;font-size:11px}
@@ -537,14 +544,14 @@
   .task.sw-left .swipe-ic.l{display:block;right:18px;color:var(--accent)}
   .task.sw-armed .swipe-ic .ico{stroke-width:2.6}
 
-  /* 片手操作用の追加ボタン(親指の届く右下)。タッチ端末だけ */
-  .fab{display:none}
+  /* すぐメモを開く追加ボタン(右下)。PC・スマホ共通 */
+  .fab{display:flex;position:fixed;right:max(16px,calc(50% - 380px + 16px));
+    bottom:calc(76px + env(safe-area-inset-bottom));z-index:21;width:54px;height:54px;border-radius:18px;
+    align-items:center;justify-content:center;background:var(--accent);color:#fff;box-shadow:var(--shadow-md)}
+  .fab .ico{width:24px;height:24px;stroke-width:2.2}
+  .fab:active{transform:scale(.94)}
+  @media (hover:hover){.fab:hover{filter:brightness(1.08)}}
   @media (max-width:600px),(hover:none) and (pointer:coarse){
-    .fab{display:flex;position:fixed;right:max(16px,calc(50% - 380px + 16px));
-      bottom:calc(76px + env(safe-area-inset-bottom));z-index:21;width:54px;height:54px;border-radius:18px;
-      align-items:center;justify-content:center;background:var(--accent);color:#fff;box-shadow:var(--shadow-md)}
-    .fab .ico{width:24px;height:24px;stroke-width:2.2}
-    .fab:active{transform:scale(.94)}
     /* キーボード表示中は下のナビと追加ボタンを隠して入力欄と一覧を広く使う */
     body.kb nav,body.kb .fab{display:none}
     body.kb #toast{bottom:16px}
@@ -593,7 +600,10 @@
     <button class="icon-btn" data-action="open-help" title="操作方法と入力記法 (?)" aria-label="操作方法"><svg class="ico"><use href="#i-key"/></svg></button>
     <button class="icon-btn" data-action="open-settings" title="設定" aria-label="設定"><svg class="ico"><use href="#i-sliders"/></svg></button>
   </div>
-  <input id="capture" type="text" placeholder="タスクを追加  例: 見積確認 @今日 !高 0.5h #企画" autocomplete="off" enterkeyhint="done">
+  <div class="cap-wrap">
+    <input id="capture" type="text" placeholder="タスクを追加  例: 見積確認 @今日 !高 0.5h #企画" autocomplete="off" enterkeyhint="done">
+    <button class="cap-open" data-action="cap-open" title="メモ付きで追加(すぐメモ)" aria-label="メモ付きで追加"><svg class="ico" aria-hidden="true"><use href="#i-memo"/></svg></button>
+  </div>
   <div id="captureHint"></div>
   <div id="syncMsg"></div>
 </header>
@@ -1969,6 +1979,11 @@ document.addEventListener('click',e=>{
     case 'cap-today': if(cap){cap.today=!cap.today; capRefresh();} break;
     case 'cap-due': if(cap){cap.due=(cap.due+1)%capDues().length; capRefresh();} break;
     case 'cap-add': capAdd(); break;
+    case 'cap-open':{ /* 上の欄に書きかけの文字があれば、それをタイトルにしてメモ欄を開く */
+      const v=$('#capture').value.trim(); $('#capture').value=''; renderCaptureHint();
+      openCapture();
+      if(v){$('#capTitle').value=v; cap.memo=true; capRefresh(); $('#capMemo').focus();}
+      break;}
     case 'rep': if(editId)setRepeat(editId,el.dataset.k,el.dataset.v); break;
     case 'open-settings': openSettings(); break;
     case 'close-modal': if(e.target===el||el.tagName==='BUTTON'){ if(config)closeModal(); } break;
