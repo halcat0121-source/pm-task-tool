@@ -178,6 +178,10 @@
   .task.done .title{text-decoration:line-through;color:var(--muted)}
   .memo-i{flex:none;line-height:0;color:var(--muted)}
   .memo-i .ico{width:13px;height:13px;stroke-width:1.8}
+  .sub-i{flex:none;display:inline-flex;align-items:center;gap:3px;font-size:11.5px;line-height:1;color:var(--muted);
+    font-variant-numeric:tabular-nums;white-space:nowrap}
+  .sub-i .ico{width:13px;height:13px;stroke-width:1.9}
+  .sub-i.all{color:var(--ok);font-weight:700}
   a.memo-link{transition:color .15s}
   a.memo-link:hover{color:var(--accent)}
   .loz{flex:none;font-size:10.5px;font-weight:700;padding:1px 7px;border-radius:5px;
@@ -325,6 +329,27 @@
   .seg button.on[data-v="done"]::before{background:#fff}
   .seg button.on[data-v="high"]{background:var(--danger-soft);color:var(--danger)}
   .seg button.on[data-v="mid"]{background:var(--warn-soft);color:var(--warn)}
+  /* 小タスク(チェックリスト)。押せる範囲は40px、見た目のチェックは20px */
+  .sub-count{font-weight:700;color:var(--text);margin-left:4px;font-variant-numeric:tabular-nums}
+  .sub-row{display:flex;align-items:center;gap:2px;min-height:40px}
+  .sub-check{flex:none;width:40px;height:40px;margin-left:-10px;display:flex;align-items:center;justify-content:center}
+  .sub-check span{width:20px;height:20px;border-radius:6px;border:1.5px solid var(--check-line);
+    display:flex;align-items:center;justify-content:center;color:#fff;transition:background .15s,border-color .15s}
+  .sub-check.on span{background:var(--ok);border-color:var(--ok)}
+  .sub-check .ico{width:13px;height:13px;stroke-width:3}
+  @media (hover:hover){.sub-check:not(.on):hover span{border-color:var(--ok);background:var(--ok-soft)}}
+  .sub-row .sub-title{flex:1;min-width:0;border-color:transparent;background:none;padding:6px 6px}
+  .sub-row .sub-title:focus{border-color:var(--accent)}
+  .sub-row.done .sub-title{text-decoration:line-through;color:var(--muted)}
+  .sub-del{flex:none;width:40px;height:40px;margin-right:-10px;display:flex;align-items:center;justify-content:center;color:var(--muted)}
+  .sub-del .ico{width:15px;height:15px}
+  @media (hover:hover){.sub-del:hover{color:var(--danger)}}
+  .sub-add{display:flex;align-items:center;gap:2px;min-height:40px}
+  .sub-add>.ico{flex:none;width:40px;height:16px;margin-left:-10px;color:var(--accent);stroke-width:2.2}
+  .sub-add input{flex:1;min-width:0}
+  /* メモ欄: 中身に合わせて伸び、画面が大きいほど広く使う(上限を超えたら中でスクロール) */
+  textarea.grow{resize:none;overflow-y:auto;line-height:1.6;min-height:clamp(88px,16dvh,200px);max-height:min(58dvh,560px)}
+  @media (min-width:900px){.sheet{max-width:640px}}
   .grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
   .sheet-actions{display:flex;justify-content:space-between;margin-top:20px}
   .btn{font-size:13px;padding:7px 15px;border-radius:10px;border:1px solid var(--line);background:var(--card);
@@ -517,7 +542,7 @@
     color:var(--muted);display:flex;align-items:center;justify-content:center}
   .cap-memo-btn.on{background:var(--accent-soft);color:var(--accent);border-color:transparent}
   .cap-memo-btn .ico{width:20px;height:20px}
-  .cap-memo-wrap textarea{min-height:104px;resize:vertical;line-height:1.6}
+  .cap-memo-wrap textarea{min-height:clamp(104px,20dvh,240px)}
   .cap-memo-wrap[hidden],.cap-add[hidden]{display:none}
   .cap-hint{font-size:12.5px;color:var(--muted);margin:12px 2px 0;line-height:1.6}
   .cap-added{margin:6px 2px 0;display:flex;flex-direction:column;gap:2px;font-size:13.5px}
@@ -594,6 +619,7 @@
   <symbol id="i-tasks" viewBox="0 0 24 24"><path d="M4 7l2 2 3.5-3.5M4 17l2 2 3.5-3.5M13 7.5h7M13 17.5h7"/></symbol>
   <symbol id="i-grip" viewBox="0 0 24 24"><path d="M9 6h.01M15 6h.01M9 12h.01M15 12h.01M9 18h.01M15 18h.01" stroke-width="2.6"/></symbol>
   <symbol id="i-memo" viewBox="0 0 24 24"><path d="M5.5 4.5h8l5.5 5.5v10h-13.5z"/><path d="M13 4.5V10h5.5M8.5 14h7M8.5 17h4"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/></symbol>
   <symbol id="i-tick" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></symbol>
   <symbol id="i-spark" viewBox="0 0 24 24"><path d="M12 3.5l1.9 5.2 5.6.2-4.4 3.5 1.5 5.4L12 14.7l-4.6 3.1 1.5-5.4-4.4-3.5 5.6-.2z"/></symbol>
   <symbol id="i-flame" viewBox="0 0 24 24"><path d="M12 21a6 6 0 0 0 6-6c0-3.5-2.5-5.5-3.5-9-2 1.5-3 3.5-3 5.5-1-.5-1.8-1.6-2-3C7.5 10 6 12.3 6 15a6 6 0 0 0 6 6z"/></symbol>
@@ -868,6 +894,7 @@ function spawnNext(t){
   data.tasks.unshift({id,title:t.title,bucket:'today',status:'todo',category:t.category||null,
     cost:t.cost??null,priority:t.priority||null,due,memo:t.memo||'',order:null,
     repeat:{...r,sid,spawned:null},startDate:startFor(r,due),
+    ...(subsOf(t).length?{subs:subsOf(t).map(x=>({id:uid(),title:x.title,done:false}))}:{}),
     createdAt:nowISO(),updatedAt:nowISO(),completedAt:null});
 }
 /* 完了を取り消したら、まだ手を付けていない次の回を消す */
@@ -964,7 +991,7 @@ function openCapture(){
     </div>
     <div class="cap-memo-wrap" hidden>
       <label class="sh-label" for="capMemo" style="display:block">具体的にやること(改行できます)</label>
-      <textarea id="capMemo" rows="4" placeholder="例: 前回の資料をコピーして、数字だけ直す"></textarea>
+      <textarea id="capMemo" class="grow" rows="4" placeholder="例: 前回の資料をコピーして、数字だけ直す"></textarea>
     </div>
     <div class="cap-hint" id="capHint">Enter で1件ずつ追加できます。やることを書き残したい時だけ右のメモを押します。</div>
     <div class="cap-added" id="capAdded"></div>
@@ -1001,7 +1028,7 @@ function capAdd(){
   const t={id:uid(),title:p.title,bucket,status:'todo',category:p.category,cost:p.cost,priority:p.priority,
     due:cap.due?capDues()[cap.due][0]:p.due,memo,order:null,createdAt:nowISO(),updatedAt:nowISO(),completedAt:null};
   data.tasks.unshift(t); commit();
-  ti.value=''; if(mm)mm.value='';
+  ti.value=''; if(mm){mm.value=''; mm.style.height='';}
   cap.added.unshift(t.title+(memo?'(メモあり)':'')); cap.memo=false; cap.today=false; cap.due=0;
   capRefresh(); ti.focus();
   toast(BUCKET_LABEL[bucket]+'に追加しました','i-tick',{label:'元に戻す',fn:()=>{
@@ -1191,6 +1218,44 @@ function subHtml(t,opts={}){
   if(t.startDate&&t.startDate>todayStr()&&t.status!=='done')parts.push(fmtDue(t.startDate)+'から表示');
   return parts.length?`<div class="tm-sub">${parts.join('<span class="sep">·</span>')}</div>`:'';
 }
+/* ---- 小タスク(チェックリスト)。t.subs=[{id,title,done}]。古いデータは項目なし ---- */
+function subsOf(t){return t&&Array.isArray(t.subs)?t.subs:[];}
+function subsMarkHtml(t){
+  const s=subsOf(t); if(!s.length)return '';
+  const n=s.filter(x=>x.done).length;
+  return `<span class="sub-i ${n===s.length?'all':''}" title="小タスク ${n}/${s.length} 完了">${ic('i-tasks')}${n}/${s.length}</span>`;
+}
+function subCountText(t){const s=subsOf(t); return s.length?s.filter(x=>x.done).length+'/'+s.length:'';}
+function subRowsHtml(t){
+  return subsOf(t).map(x=>`<div class="sub-row ${x.done?'done':''}">
+    <button class="sub-check ${x.done?'on':''}" data-action="sub-toggle" data-sid="${esc(x.id)}" aria-pressed="${!!x.done}" aria-label="完了にする / 戻す"><span>${x.done?ic('i-tick'):''}</span></button>
+    <input class="sub-title" data-sub-title="${esc(x.id)}" value="${esc(x.title)}" enterkeyhint="done" aria-label="小タスク名">
+    <button class="sub-del" data-action="sub-del" data-sid="${esc(x.id)}" title="削除" aria-label="小タスクを削除">${ic('i-x')}</button>
+  </div>`).join('');
+}
+function subsHtml(t){
+  return `<div class="sh-label">小タスク<span class="sub-count" id="subCount">${subCountText(t)}</span></div>
+    <div id="subList">${subRowsHtml(t)}</div>
+    <div class="sub-add">${ic('i-plus')}<input id="subAdd" type="text" placeholder="小タスクを追加(Enterで続けて)" enterkeyhint="enter" autocomplete="off" aria-label="小タスクを追加"></div>`;
+}
+/* 追加欄は作り直さない(スマホでキーボードが閉じないように)。一覧と件数だけ差し替える */
+function subsRefresh(){
+  const t=byId(editId), list=document.getElementById('subList'); if(!t||!list)return;
+  list.innerHTML=subRowsHtml(t); document.getElementById('subCount').textContent=subCountText(t);
+}
+function setSubs(fn,refresh=true){
+  const t=byId(editId); if(!t)return;
+  patchTask(editId,{subs:fn(subsOf(t).map(x=>({...x})))});
+  if(refresh)subsRefresh();
+}
+function subAdd(){
+  const el=document.getElementById('subAdd'); if(!el)return;
+  const v=el.value.trim(); if(!v)return;
+  el.value='';
+  setSubs(s=>s.concat({id:uid(),title:v,done:false}));
+}
+/* メモ欄を中身に合わせて伸ばす(上限は CSS の max-height) */
+function autoGrow(el){if(!el||!el.offsetParent)return; el.style.height='auto'; el.style.height=(el.scrollHeight+2)+'px';}
 /* メモの印。URLを含むメモは一覧から直接開けるようリンクにする(行の高さは変えない) */
 function memoMarkHtml(t){
   if(!t.memo)return '';
@@ -1231,7 +1296,7 @@ function taskCard(t,opts={}){
     ${pri}
     <div class="task-main" data-action="expand" data-id="${t.id}">
       <div class="tm-text">
-        <div class="tm-line"><span class="title">${esc(t.title)}</span>${t.bucket==='waiting'&&!done?waitLabelHtml(t):''}${t.repeat?`<span class="rep-i" title="${repeatLabel(t.repeat)}">${ic('i-cycle')}</span>`:''}${memoMarkHtml(t)}</div>
+        <div class="tm-line"><span class="title">${esc(t.title)}</span>${t.bucket==='waiting'&&!done?waitLabelHtml(t):''}${t.repeat?`<span class="rep-i" title="${repeatLabel(t.repeat)}">${ic('i-cycle')}</span>`:''}${subsMarkHtml(t)}${memoMarkHtml(t)}</div>
         ${subHtml(t,opts)}
       </div>
     </div>
@@ -1284,6 +1349,7 @@ function openTaskSheet(id){
   $('#modal-root').innerHTML=`<div class="overlay sheet-wrap" data-action="close-modal"><div class="sheet">
     <div class="grabber-hit" data-sheet-drag="1"><div class="grabber"></div></div>
     <input class="sh-title" data-field="title" data-id="${t.id}" value="${esc(t.title)}" placeholder="タスク名">
+    ${subsHtml(t)}
     <div class="sh-label">バケット</div>
     ${segHtml('bucket',[['inbox','Inbox'],['today','今日'],['week','今週'],['later','あとで'],['someday','いつか'],['waiting','待ち']],t.bucket)}
     <div class="sh-label">ステータス</div>
@@ -1299,13 +1365,14 @@ function openTaskSheet(id){
     <div class="sh-label">カテゴリ</div>
     ${catChipsHtml(t)}
     <div class="sh-label">メモ(URL貼付可)</div>
-    <textarea rows="3" data-field="memo" data-id="${t.id}">${esc(t.memo||'')}</textarea>
+    <textarea class="grow" rows="3" data-field="memo" data-id="${t.id}">${esc(t.memo||'')}</textarea>
     <div class="sheet-actions">
       <button class="btn danger" data-action="delete" data-id="${t.id}">削除</button>
       <button class="btn primary" data-action="close-modal">閉じる</button>
     </div>
   </div></div>`;
   fitOverlay();
+  document.querySelectorAll('#modal-root textarea.grow').forEach(autoGrow);
   render();
 }
 
@@ -1997,6 +2064,8 @@ document.addEventListener('click',e=>{
       openCapture();
       if(v){$('#capTitle').value=v; cap.memo=true; capRefresh(); $('#capMemo').focus();}
       break;}
+    case 'sub-toggle': if(editId){const sid=el.dataset.sid; setSubs(s=>s.map(x=>x.id===sid?{...x,done:!x.done}:x));} break;
+    case 'sub-del': if(editId){const sid=el.dataset.sid; setSubs(s=>s.filter(x=>x.id!==sid));} break;
     case 'rep': if(editId)setRepeat(editId,el.dataset.k,el.dataset.v); break;
     case 'rep-toggle':{const box=document.getElementById('repBox'); if(!box)break;
       box.hidden=!box.hidden; el.setAttribute('aria-expanded',String(!box.hidden)); break;}
@@ -2074,6 +2143,11 @@ document.addEventListener('change',e=>{
   }
   if(el.dataset.filter!=null){filters[el.dataset.filter]=el.value; render(); return;}
   if(el.dataset.rep&&editId){setRepeat(editId,el.dataset.rep,el.value); return;}
+  if(el.id==='subAdd'){subAdd(); return;} // Enter を押さずに離れても書いた分は残す
+  if(el.dataset.subTitle!=null&&editId){ // 名前を消したらその小タスクを削除
+    const sid=el.dataset.subTitle, v=el.value.trim();
+    if(v)setSubs(s=>s.map(x=>x.id===sid?{...x,title:v}:x),false); else setSubs(s=>s.filter(x=>x.id!==sid));
+    return;}
   const f=el.dataset.field; if(!f)return;
   const id=el.dataset.id; let v=el.value;
   if(f==='category'){
@@ -2141,6 +2215,7 @@ function renderCaptureHint(){
   el.classList.add('show');
 }
 $('#capture').addEventListener('input',renderCaptureHint);
+document.addEventListener('input',e=>{if(e.target.matches&&e.target.matches('textarea.grow'))autoGrow(e.target);});
 $('#capture').addEventListener('keydown',e=>{
   if(e.isComposing||e.keyCode===229)return;
   if(e.key==='Enter'){
@@ -2394,6 +2469,8 @@ document.addEventListener('keydown',e=>{
   if(e.key==='Enter'&&e.target.id==='sharePass'){e.preventDefault();shareMake();return;}
   if(e.key==='Enter'&&e.target.id==='capTitle'){e.preventDefault();capAdd();return;}
   if(e.key==='Enter'&&e.target.id==='capMemo'&&(e.metaKey||e.ctrlKey)){e.preventDefault();capAdd();return;}
+  if(e.key==='Enter'&&e.target.id==='subAdd'){e.preventDefault();subAdd();return;}
+  if(e.key==='Enter'&&e.target.dataset&&e.target.dataset.subTitle!=null){e.preventDefault();e.target.blur();return;}
   if(e.key==='Enter'&&e.target.id==='joinPass'){e.preventDefault();joinConnect();return;}
   const modalOpen=!!document.querySelector('#modal-root .overlay');
   if(e.key==='Escape'){
