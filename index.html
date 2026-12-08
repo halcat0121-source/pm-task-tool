@@ -260,6 +260,14 @@
 
   /* ---- シート内の選択チップ(カテゴリ・期限) ---- */
   .chips,.due-row{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+  .rep-toggle{display:flex;align-items:center;gap:7px;margin:10px 0 2px;padding:8px 12px;min-height:40px;border-radius:10px;
+    border:1px solid var(--line);background:var(--card);color:var(--text);font-size:13px;width:100%;text-align:left}
+  .rep-toggle .ico{width:16px;height:16px;color:var(--muted)}
+  .rep-toggle .rep-cur{flex:1;color:var(--muted)}
+  .rep-toggle .ico:last-child{transition:transform .15s}
+  .rep-toggle[aria-expanded="true"] .ico:last-child{transform:rotate(180deg)}
+  @media (hover:hover){.rep-toggle:hover{border-color:var(--accent);color:var(--accent)}}
+  #repBox{margin-top:8px}
   .chip-l{font-size:12.5px;padding:6px 13px;border-radius:99px;border:1px solid var(--line);background:var(--card);
     transition:background .15s,border-color .15s,color .15s}
   .chip-l::before{content:'';display:inline-block;width:7px;height:7px;border-radius:99px;margin-right:5px;vertical-align:1px;background:var(--line)}
@@ -901,6 +909,7 @@ function setRepeat(id,k,v){
   patchTask(id,patch);
   if(patch.bucket)document.querySelectorAll('#modal-root [data-f="bucket"]').forEach(b=>b.classList.toggle('on',b.dataset.v===patch.bucket));
   const box=document.getElementById('repBox'); if(box)box.innerHTML=repeatHtml(byId(id));
+  const tg=document.querySelector('#modal-root .rep-toggle'); if(tg)tg.innerHTML=repToggleInner(byId(id));
   const sh=document.querySelector('#modal-root .sheet');
   if(sh&&patch.due){
     sh.querySelectorAll('[data-action="due-quick"]').forEach(c=>c.classList.toggle('on',c.dataset.v===patch.due));
@@ -910,6 +919,10 @@ function setRepeat(id,k,v){
 function repSeg(k,pairs,cur){
   return `<div class="seg">${pairs.map(([v,l])=>
     `<button data-action="rep" data-k="${k}" data-v="${v}" class="${String(cur??'')===String(v)?'on':''}">${l}</button>`).join('')}</div>`;
+}
+/* 繰り返しは普段は折りたたみ。期限の下のボタンで開く(ユーザー希望) */
+function repToggleInner(t){
+  return `${ic('i-cycle')}<span>繰り返し</span><span class="rep-cur">${t.repeat?esc(repeatLabel(t.repeat)):'なし'}</span>${ic('i-down')}`;
 }
 function repeatHtml(t){
   const r=t.repeat;
@@ -1281,8 +1294,8 @@ function openTaskSheet(id){
     ${costSegHtml(t)}
     <div class="sh-label">期限</div>
     ${dueQuickHtml(t)}
-    <div class="sh-label">繰り返し</div>
-    <div id="repBox">${repeatHtml(t)}</div>
+    <button class="rep-toggle" data-action="rep-toggle" aria-expanded="false">${repToggleInner(t)}</button>
+    <div id="repBox" hidden>${repeatHtml(t)}</div>
     <div class="sh-label">カテゴリ</div>
     ${catChipsHtml(t)}
     <div class="sh-label">メモ(URL貼付可)</div>
@@ -1985,6 +1998,8 @@ document.addEventListener('click',e=>{
       if(v){$('#capTitle').value=v; cap.memo=true; capRefresh(); $('#capMemo').focus();}
       break;}
     case 'rep': if(editId)setRepeat(editId,el.dataset.k,el.dataset.v); break;
+    case 'rep-toggle':{const box=document.getElementById('repBox'); if(!box)break;
+      box.hidden=!box.hidden; el.setAttribute('aria-expanded',String(!box.hidden)); break;}
     case 'open-settings': openSettings(); break;
     case 'close-modal': if(e.target===el||el.tagName==='BUTTON'){ if(config)closeModal(); } break;
     case 'open-help': openHelp(); break;
