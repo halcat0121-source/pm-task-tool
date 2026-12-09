@@ -551,6 +551,25 @@
   .cap-bar{display:flex;align-items:center;gap:8px;margin-top:14px;flex-wrap:wrap}
   .cap-chip{display:inline-flex;align-items:center;gap:5px;min-height:40px}
   .cap-chip .ico{width:15px;height:15px}
+  .cap-subs-wrap[hidden],.cap-panel[hidden]{display:none}
+  .cap-subs-wrap{margin-top:4px}
+  .sub-dot{flex:none;width:40px;height:40px;margin-left:-10px;display:flex;align-items:center;justify-content:center}
+  .sub-dot::before{content:"";width:16px;height:16px;border-radius:5px;border:1.5px solid var(--check-line)}
+  .cap-panel{margin-top:12px;padding-top:12px;border-top:1px solid var(--line-soft)}
+  .cap-chip span{max-width:9em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  /* すぐメモの期限カレンダー。押せる範囲は40px */
+  .cal{margin-top:10px;max-width:340px}
+  .cal-h{display:flex;align-items:center;justify-content:space-between;font-weight:700;font-size:14.5px}
+  .cal-nav{width:40px;height:40px;border-radius:10px;display:flex;align-items:center;justify-content:center;color:var(--muted)}
+  .cal-nav .ico{width:17px;height:17px}
+  .cal-nav:first-child .ico{transform:scaleX(-1)}
+  .cal-g{display:grid;grid-template-columns:repeat(7,1fr);gap:2px;text-align:center}
+  .cal-w span{font-size:11.5px;color:var(--muted);padding:4px 0}
+  .cal-g button{height:40px;border-radius:10px;font-size:15px;font-variant-numeric:tabular-nums;color:var(--text)}
+  .cal-g button.off,.cal-g button.past{color:var(--muted)}
+  .cal-g button.td{box-shadow:inset 0 0 0 1.5px var(--accent);color:var(--accent);font-weight:700}
+  .cal-g button.on{background:var(--accent);color:var(--card);font-weight:700;box-shadow:none}
+  @media (hover:hover){.cal-nav:hover,.cal-g button:not(.on):hover{background:var(--accent-soft);color:var(--accent)}}
   .cap-add{margin-left:auto;display:inline-flex;align-items:center;gap:4px;min-height:44px}
   .cap-add .ico{width:16px;height:16px;stroke-width:2.2}
 
@@ -973,63 +992,139 @@ function repeatHtml(t){
 }
 
 /* ================= すぐメモ(右下の+から開く追加シート) =================
-   タイトル欄は Enter で即追加して続けて入力できる。メモを押した時だけメモ欄が開き、そこでは
-   Enter は改行、「追加」ボタンで確定。カテゴリなどは追加時に聞かず、振り分けの時に決める */
+   タイトル欄は Enter で即追加して続けて入力できる。メモ・小タスクを押した時だけ欄が開き、
+   「追加」ボタンで確定。期限(カレンダー)・カテゴリは下のチップから任意で選ぶ */
 let cap=null;
-function capDues(){
+function capReset(keepAdded){
+  cap={today:false,due:'',cat:null,subs:[],subsOpen:false,memo:false,panel:null,
+    calMonth:todayStr().slice(0,7),added:keepAdded&&cap?cap.added:[]};
+}
+function capDueQuick(){
   const td=todayStr(), w=dOf(td).getDay();
-  return [['','期限'],[td,'今日まで'],[addDays(td,1),'明日まで'],
-    [addDays(td,(5-w+7)%7),'金曜まで'],[addDays(td,((1-w+7)%7)||7),'来週月曜まで']];
+  return [['','なし'],[td,'今日'],[addDays(td,1),'明日'],
+    [addDays(td,(5-w+7)%7),'金曜'],[addDays(td,((1-w+7)%7)||7),'来週月']];
+}
+/* 月のカレンダー。土日・祝日・年末年始は文字を薄い色に(赤は期限超過専用なので使わない) */
+function capCalHtml(){
+  const [y,m]=cap.calMonth.split('-').map(Number), td=todayStr();
+  const first=new Date(y,m-1,1).getDay(), days=new Date(y,m,0).getDate();
+  let cells='';
+  for(let i=0;i<first;i++)cells+='<span></span>';
+  for(let d=1;d<=days;d++){
+    const s=ymd(y,m,d);
+    const cls=[s===td?'td':'',s===cap.due?'on':'',!isBizDay(s)?'off':'',s<td?'past':''].filter(Boolean).join(' ');
+    cells+=`<button class="${cls}" data-action="cap-cal-day" data-v="${s}" aria-label="${m}月${d}日" aria-pressed="${s===cap.due}">${d}</button>`;
+  }
+  return `<div class="cal">
+    <div class="cal-h">
+      <button class="cal-nav" data-action="cap-cal-nav" data-v="-1" aria-label="前の月">${ic('i-right')}</button>
+      <span>${y}年${m}月</span>
+      <button class="cal-nav" data-action="cap-cal-nav" data-v="1" aria-label="次の月">${ic('i-right')}</button>
+    </div>
+    <div class="cal-g cal-w">${[...DOW_JA].map(x=>`<span>${x}</span>`).join('')}</div>
+    <div class="cal-g">${cells}</div>
+  </div>`;
+}
+function capPanelHtml(){
+  if(cap.panel==='due')return `<div class="due-row">${capDueQuick().map(([v,l])=>
+      `<button class="chip-l acc ${cap.due===v?'on':''}" data-action="cap-due-set" data-v="${v}">${l}</button>`).join('')}</div>
+    ${capCalHtml()}`;
+  if(cap.panel==='cat')return `<div class="chips">
+    <button class="chip-l none ${!cap.cat?'on':''}" data-action="cap-cat-set" data-v="">未分類</button>
+    ${data.categories.map(c=>`<button class="chip-l catc${catClass(c)} ${cap.cat===c?'on':''}" data-action="cap-cat-set" data-v="${esc(c)}">${esc(c)}</button>`).join('')}
+    <button class="chip-l add" data-action="cap-cat-set" data-v="__new">＋ 新規</button></div>`;
+  return '';
+}
+function capSubRowsHtml(){
+  return cap.subs.map(x=>`<div class="sub-row">
+    <span class="sub-dot" aria-hidden="true"></span>
+    <input class="sub-title" data-cap-sub="${esc(x.id)}" value="${esc(x.title)}" enterkeyhint="done" aria-label="小タスク名">
+    <button class="sub-del" data-action="cap-sub-del" data-sid="${esc(x.id)}" title="削除" aria-label="小タスクを削除">${ic('i-x')}</button>
+  </div>`).join('');
 }
 function openCapture(){
-  editId=null; cap={today:false,due:0,memo:false,added:[]};
+  editId=null; capReset(false);
   $('#modal-root').innerHTML=`<div class="overlay sheet-wrap" data-action="close-modal"><div class="sheet cap-sheet">
     <div class="grabber-hit" data-sheet-drag="1"><div class="grabber"></div></div>
     <div class="cap-row">
       <input id="capTitle" class="cap-title" type="text" placeholder="思いついたことを書いて Enter" autocomplete="off" enterkeyhint="send" aria-label="タスク名">
+      <button class="cap-memo-btn" data-action="cap-subs" aria-label="小タスクを書く" aria-pressed="false" title="小タスクを書く">${ic('i-tasks')}</button>
       <button class="cap-memo-btn" data-action="cap-memo" aria-label="メモを書く" aria-pressed="false" title="メモを書く">${ic('i-memo')}</button>
+    </div>
+    <div class="cap-subs-wrap" hidden>
+      <div class="sh-label">小タスク<span class="sub-count" id="capSubCount"></span></div>
+      <div id="capSubList"></div>
+      <div class="sub-add">${ic('i-plus')}<input id="capSubAdd" type="text" placeholder="小タスクを追加(Enterで続けて)" enterkeyhint="enter" autocomplete="off" aria-label="小タスクを追加"></div>
     </div>
     <div class="cap-memo-wrap" hidden>
       <label class="sh-label" for="capMemo" style="display:block">具体的にやること(改行できます)</label>
       <textarea id="capMemo" class="grow" rows="4" placeholder="例: 前回の資料をコピーして、数字だけ直す"></textarea>
     </div>
-    <div class="cap-hint" id="capHint">Enter で1件ずつ追加できます。やることを書き残したい時だけ右のメモを押します。</div>
+    <div class="cap-hint" id="capHint">Enter で1件ずつ追加できます。小タスクやメモを書きたい時だけ右のボタンを押します。</div>
     <div class="cap-added" id="capAdded"></div>
     <div class="cap-bar">
       <button class="chip-l acc cap-chip" data-action="cap-today" aria-pressed="false">${ic('i-sun')}今日やる</button>
-      <button class="chip-l acc cap-chip" data-action="cap-due">${ic('i-cal')}<span>期限</span></button>
+      <button class="chip-l acc cap-chip" data-action="cap-due" aria-expanded="false">${ic('i-cal')}<span>期限</span></button>
+      <button class="chip-l acc cap-chip" data-action="cap-cat" aria-expanded="false">${ic('i-list')}<span>カテゴリ</span></button>
       <button class="btn primary cap-add" data-action="cap-add" hidden>追加${ic('i-up')}</button>
     </div>
+    <div class="cap-panel" id="capPanel" hidden></div>
   </div></div>`;
   fitOverlay();
+  capRefresh();
   $('#capTitle').focus();
 }
 function capRefresh(){
   const sh=document.querySelector('.cap-sheet'); if(!sh||!cap)return;
-  const mb=sh.querySelector('.cap-memo-btn');
-  mb.classList.toggle('on',cap.memo); mb.setAttribute('aria-pressed',String(cap.memo));
+  const tog=(sel,on,attr='aria-pressed')=>{const b=sh.querySelector(sel); b.classList.toggle('on',on); b.setAttribute(attr,String(on)); return b;};
+  tog('[data-action="cap-memo"]',cap.memo);
+  tog('[data-action="cap-subs"]',cap.subsOpen||cap.subs.length>0);
   sh.querySelector('.cap-memo-wrap').hidden=!cap.memo;
-  sh.querySelector('.cap-add').hidden=!cap.memo;
-  sh.querySelector('#capHint').hidden=cap.memo||cap.added.length>0;
-  const tb=sh.querySelector('[data-action="cap-today"]');
-  tb.classList.toggle('on',cap.today); tb.setAttribute('aria-pressed',String(cap.today));
+  sh.querySelector('.cap-subs-wrap').hidden=!cap.subsOpen;
+  sh.querySelector('#capSubList').innerHTML=capSubRowsHtml();
+  sh.querySelector('#capSubCount').textContent=cap.subs.length?String(cap.subs.length):'';
+  sh.querySelector('.cap-add').hidden=!(cap.memo||cap.subsOpen);
+  sh.querySelector('#capHint').hidden=cap.memo||cap.subsOpen||cap.panel||cap.added.length>0;
+  tog('[data-action="cap-today"]',cap.today);
   const db=sh.querySelector('[data-action="cap-due"]');
-  db.classList.toggle('on',cap.due>0); db.querySelector('span').textContent=capDues()[cap.due][1];
+  db.classList.toggle('on',!!cap.due); db.setAttribute('aria-expanded',String(cap.panel==='due'));
+  db.querySelector('span').textContent=cap.due?fmtDue(cap.due)+'まで':'期限';
+  const cb=sh.querySelector('[data-action="cap-cat"]');
+  cb.classList.toggle('on',!!cap.cat); cb.setAttribute('aria-expanded',String(cap.panel==='cat'));
+  cb.querySelector('span').textContent=cap.cat||'カテゴリ';
+  const pn=sh.querySelector('#capPanel'); pn.hidden=!cap.panel; pn.innerHTML=cap.panel?capPanelHtml():'';
   sh.querySelector('#capAdded').innerHTML=cap.added.length?
     `<div class="sh-label" style="margin:0 0 2px">いま追加した分</div>`+cap.added.slice(0,5).map(x=>`<div>${ic('i-tick')}${esc(x)}</div>`).join(''):'';
 }
+function capPanel(p){
+  if(!cap)return;
+  cap.panel=cap.panel===p?null:p;
+  if(p==='due')cap.calMonth=(cap.due||todayStr()).slice(0,7);
+  capRefresh();
+}
+/* 小タスクの追加欄は作り直さない(スマホでキーボードが閉じないように) */
+function capSubAdd(){
+  const el=$('#capSubAdd'); if(!el||!cap)return;
+  const v=el.value.trim(); if(!v)return;
+  el.value=''; cap.subs.push({id:uid(),title:v,done:false}); capRefresh();
+}
 function capAdd(){
   const ti=$('#capTitle'), mm=$('#capMemo'); if(!ti||!cap)return;
+  capSubAdd(); // 追加欄に書きかけの小タスクも含める
   const raw=ti.value.trim(); if(!raw){ti.focus();return;}
   const p=parseCapture(raw); // 入力記法もそのまま使える
   if(!p.title){toast('タスク名が空です');return;}
   const memo=cap.memo&&mm?mm.value.trim():'';
   const bucket=cap.today?'today':p.bucket;
-  const t={id:uid(),title:p.title,bucket,status:'todo',category:p.category,cost:p.cost,priority:p.priority,
-    due:cap.due?capDues()[cap.due][0]:p.due,memo,order:null,createdAt:nowISO(),updatedAt:nowISO(),completedAt:null};
+  const subs=cap.subs.filter(x=>x.title.trim());
+  const t={id:uid(),title:p.title,bucket,status:'todo',category:cap.cat||p.category,cost:p.cost,priority:p.priority,
+    due:cap.due||p.due,memo,order:null,createdAt:nowISO(),updatedAt:nowISO(),completedAt:null,
+    ...(subs.length?{subs}:{})};
   data.tasks.unshift(t); commit();
   ti.value=''; if(mm){mm.value=''; mm.style.height='';}
-  cap.added.unshift(t.title+(memo?'(メモあり)':'')); cap.memo=false; cap.today=false; cap.due=0;
+  const extra=[subs.length?'小タスク'+subs.length:'',memo?'メモあり':''].filter(Boolean).join('・');
+  const added=t.title+(extra?'('+extra+')':'');
+  capReset(true); cap.added.unshift(added);
   capRefresh(); ti.focus();
   toast(BUCKET_LABEL[bucket]+'に追加しました','i-tick',{label:'元に戻す',fn:()=>{
     removeTask(t.id); if(cap){cap.added.shift(); capRefresh();}
@@ -2056,8 +2151,18 @@ document.addEventListener('click',e=>{
     case 'sync-now': syncNow(); break;
     case 'fab-add': openCapture(); break;
     case 'cap-memo': if(cap){cap.memo=!cap.memo; capRefresh(); const f=cap.memo&&$('#capTitle').value.trim()?$('#capMemo'):$('#capTitle'); f.focus();} break;
+    case 'cap-subs': if(cap){cap.subsOpen=!cap.subsOpen; capRefresh(); if(cap.subsOpen)$('#capSubAdd').focus();} break;
+    case 'cap-sub-del': if(cap){const sid=el.dataset.sid; cap.subs=cap.subs.filter(x=>x.id!==sid); capRefresh();} break;
     case 'cap-today': if(cap){cap.today=!cap.today; capRefresh();} break;
-    case 'cap-due': if(cap){cap.due=(cap.due+1)%capDues().length; capRefresh();} break;
+    case 'cap-due': capPanel('due'); break;
+    case 'cap-cat': capPanel('cat'); break;
+    case 'cap-due-set': case 'cap-cal-day': if(cap){cap.due=el.dataset.v||''; cap.panel=null; capRefresh();} break;
+    case 'cap-cal-nav': if(cap){const[y,m]=cap.calMonth.split('-').map(Number);
+      cap.calMonth=sOf(new Date(y,m-1+Number(el.dataset.v),1)).slice(0,7); capRefresh();} break;
+    case 'cap-cat-set': if(cap){let v=el.dataset.v;
+      if(v==='__new'){const name=prompt('新しいカテゴリ名'); if(!name||!name.trim())break;
+        v=name.trim(); if(!data.categories.includes(v)){data.categories.push(v); commit();}}
+      cap.cat=v||null; cap.panel=null; capRefresh();} break;
     case 'cap-add': capAdd(); break;
     case 'cap-open':{ /* 上の欄に書きかけの文字があれば、それをタイトルにしてメモ欄を開く */
       const v=$('#capture').value.trim(); $('#capture').value=''; renderCaptureHint();
@@ -2144,6 +2249,11 @@ document.addEventListener('change',e=>{
   if(el.dataset.filter!=null){filters[el.dataset.filter]=el.value; render(); return;}
   if(el.dataset.rep&&editId){setRepeat(editId,el.dataset.rep,el.value); return;}
   if(el.id==='subAdd'){subAdd(); return;} // Enter を押さずに離れても書いた分は残す
+  if(el.id==='capSubAdd'){capSubAdd(); return;}
+  if(el.dataset.capSub!=null&&cap){ // すぐメモの小タスク。名前を消したら削除
+    const sid=el.dataset.capSub, v=el.value.trim();
+    cap.subs=v?cap.subs.map(x=>x.id===sid?{...x,title:v}:x):cap.subs.filter(x=>x.id!==sid);
+    if(!v)capRefresh(); return;}
   if(el.dataset.subTitle!=null&&editId){ // 名前を消したらその小タスクを削除
     const sid=el.dataset.subTitle, v=el.value.trim();
     if(v)setSubs(s=>s.map(x=>x.id===sid?{...x,title:v}:x),false); else setSubs(s=>s.filter(x=>x.id!==sid));
@@ -2470,6 +2580,8 @@ document.addEventListener('keydown',e=>{
   if(e.key==='Enter'&&e.target.id==='capTitle'){e.preventDefault();capAdd();return;}
   if(e.key==='Enter'&&e.target.id==='capMemo'&&(e.metaKey||e.ctrlKey)){e.preventDefault();capAdd();return;}
   if(e.key==='Enter'&&e.target.id==='subAdd'){e.preventDefault();subAdd();return;}
+  if(e.key==='Enter'&&e.target.id==='capSubAdd'){e.preventDefault();capSubAdd();return;}
+  if(e.key==='Enter'&&e.target.dataset&&e.target.dataset.capSub!=null){e.preventDefault();e.target.blur();return;}
   if(e.key==='Enter'&&e.target.dataset&&e.target.dataset.subTitle!=null){e.preventDefault();e.target.blur();return;}
   if(e.key==='Enter'&&e.target.id==='joinPass'){e.preventDefault();joinConnect();return;}
   const modalOpen=!!document.querySelector('#modal-root .overlay');
