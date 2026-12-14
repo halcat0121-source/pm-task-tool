@@ -1705,12 +1705,29 @@ function gcalNewKey(){const a=new Uint8Array(18);crypto.getRandomValues(a);retur
 function isoAt(date,min){const[y,m,d]=date.split('-').map(Number);return new Date(y,m-1,d,0,min).toISOString();}
 function addDays(date,n){const[y,m,d]=date.split('-').map(Number);return new Date(y,m-1,d+n).toLocaleDateString('sv-SE');}
 function weekStart(date){const[y,m,d]=date.split('-').map(Number);const w=(new Date(y,m-1,d).getDay()+6)%7;return addDays(date,-w);}
+/* スクリプトは「組織内の全員」で公開するため、ブラウザの会社ログインを使って <script> タグで呼ぶ(JSONP)。
+   fetch だと会社ログインの情報が送られず、ログイン画面に飛ばされて読めない */
+function gcalJsonp(url,params){
+  return new Promise((resolve,reject)=>{
+    const cb='pmttCb'+Date.now().toString(36)+Math.random().toString(36).slice(2,8);
+    const sc=document.createElement('script'); let done=false;
+    const end=()=>{delete window[cb]; sc.remove(); clearTimeout(tm);};
+    window[cb]=j=>{done=true; end(); resolve(j);};
+    const tm=setTimeout(()=>{if(!done){end(); reject(new Error('timeout'));}},20000);
+    sc.onerror=()=>{if(!done){end(); reject(new Error('load'));}};
+    sc.onload=()=>setTimeout(()=>{if(!done){end(); reject(new Error('login'));}},50); // ログイン画面などが返ってきた
+    sc.src=url+'?'+new URLSearchParams({...params,cb}).toString();
+    document.head.appendChild(sc);
+  });
+}
 async function gcalCall(g,body){
-  let r;
-  try{r=await fetch(g.url,{method:'POST',body:JSON.stringify({key:g.key,...body}),cache:'no-store'});}
-  catch(e){throw new Error(navigator.onLine?'スクリプトに接続できません。デプロイの「アクセスできるユーザー」が「全員」になっているか確認してください':'オフラインです');}
-  const tx=await r.text(); let j;
-  try{j=JSON.parse(tx);}catch(e){throw new Error('スクリプトの応答を読めません。URLが「…/exec」で終わるウェブアプリのURLか確認してください');}
+  let j;
+  try{j=await gcalJsonp(g.url,{key:g.key,...body});}
+  catch(e){
+    if(!navigator.onLine)throw new Error('オフラインです');
+    throw new Error(e.message==='timeout'?'スクリプトの応答がありません。少し待って「今すぐ同期」を押してください'
+      :'スクリプトを読めませんでした。このブラウザで会社のGoogleアカウントにログインしているか(複数アカウントなら会社のアカウントが最初のログインか)、URLが「…/exec」で終わるか確認してください');
+  }
   if(j.error==='key')throw new Error('合言葉が一致しません。設定の「スクリプトをコピー」で貼り直し、新しいバージョンとしてデプロイしてください');
   if(j.error)throw new Error('スクリプトでエラー: '+j.error);
   return j;
@@ -1776,14 +1793,19 @@ function gcalScript(key){
 // カレンダーは読むだけで、書き込み・変更・削除はしません。
 const KEY = '${key}';
 
-function doPost(e) {
-  let p;
-  try { p = JSON.parse(e.postData.contents); } catch (err) { return out({ error: 'bad request' }); }
-  if (p.key !== KEY) return out({ error: 'key' });
+// PMタスクの画面が <script> タグで呼ぶ(JSONP)。会社のアカウントでログインしているブラウザからだけ届く
+function doGet(e) {
+  const p = e.parameter || {};
+  const cb = /^pmttCb[0-9a-z_]{1,40}$/.test(p.cb || '') ? p.cb : null;
+  return reply(cb, run(p));
+}
+
+function run(p) {
+  if (p.key !== KEY) return { error: 'key' };
   try {
     const from = new Date(p.from), to = new Date(p.to);
     // 一度に読めるのは8日分まで(合言葉が漏れたときの被害を小さくする)
-    if (!(to > from) || to - from > 8 * 86400000) return out({ error: 'range' });
+    if (!(to > from) || to - from > 8 * 86400000) return { error: 'range' };
     const cal = CalendarApp.getDefaultCalendar();
     // 「出席」と回答した予定(自分が主催で参加者がいる予定を含む)だけ
     const events = cal.getEvents(from, to).filter(function (ev) {
@@ -1795,14 +1817,15 @@ function doPost(e) {
       return { key: ev.getId() + '_' + ev.getStartTime().getTime(), title: ev.getTitle(),
         start: ev.getStartTime().toISOString(), end: ev.getEndTime().toISOString() };
     });
-    return out({ ok: true, events: events }); // 返すのは時間とタイトルだけ(参加者・場所・説明は返さない)
+    return { ok: true, events: events }; // 返すのは時間とタイトルだけ(参加者・場所・説明は返さない)
   } catch (err) {
-    return out({ error: String(err && err.message || err) });
+    return { error: String(err && err.message || err) };
   }
 }
 
-function out(o) {
-  return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON);
+function reply(cb, o) {
+  if (!cb) return ContentService.createTextOutput(JSON.stringify({ error: 'callback' })).setMimeType(ContentService.MimeType.JSON);
+  return ContentService.createTextOutput(cb + '(' + JSON.stringify(o) + ');').setMimeType(ContentService.MimeType.JAVASCRIPT);
 }
 `;
 }
@@ -1844,12 +1867,12 @@ function gcalSettingsHtml(){
       <button class="btn danger" data-action="gcal-off">連携を解除</button>
     </div>`;
   return `<h3>Googleカレンダー</h3>
-    <p>会社のGoogleアカウントに小さなスクリプトを置いて、カレンダーとつなぎます。出席と回答した会議が、今日のリストと時間割に入ります。カレンダーは読むだけで、書き込みはしません。</p>
+    <p>会社のGoogleアカウントに小さなスクリプトを置いて、カレンダーとつなぎます。出席と回答した会議が、今日のリストと時間割に入ります。カレンダーは読むだけで、書き込みはしません。このブラウザで会社のGoogleアカウントにログインしている間だけ読めます(会社の外には公開しません)。</p>
     <ol class="gc-steps">
       <li>下の <b>スクリプトをコピー</b> を押す</li>
       <li>会社のアカウントで <a href="https://script.google.com/home/projects/create" target="_blank" rel="noopener">script.google.com</a> を開き(新しいプロジェクト)、中身を全部消して貼り付け、保存</li>
       <li>左の歯車(プロジェクトの設定)で「appsscript.json マニフェスト ファイルをエディタで表示する」をオン → エディタの <b>appsscript.json</b> の中身を、下の <b>設定ファイルをコピー</b> の内容に置き換えて保存(権限を「カレンダーの閲覧」だけにする)</li>
-      <li><b>デプロイ → 新しいデプロイ</b> → 種類「ウェブアプリ」、実行ユーザー「自分」、アクセスできるユーザー「全員」→ デプロイ → アクセスを承認</li>
+      <li><b>デプロイ → 新しいデプロイ</b> → 種類「ウェブアプリ」、実行ユーザー「自分」、アクセスできるユーザー「<b>(会社名)内の全員</b>」→ デプロイ → アクセスを承認</li>
       <li>表示された <b>ウェブアプリのURL</b> を下に貼って <b>接続</b></li>
     </ol>
     <p>2台目以降の端末は、つないだ端末の設定で「他の端末用にコピー」した文字列を下に貼って接続するだけです。</p>
