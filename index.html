@@ -112,6 +112,18 @@
   #captureHint.show{display:flex}
   #captureHint .chip{cursor:default;font-size:11px}
   #captureHint .chip.on{background:var(--accent-soft);border-color:transparent;color:var(--accent);font-weight:600}
+  /* 貼ったリンク(Google Chat など)。×で外せる */
+  .link-chip{display:inline-flex;align-items:center;gap:4px}
+  .chip.link-chip{background:var(--accent-soft);border-color:transparent;color:var(--accent);font-weight:600}
+  .cap-bar .link-chip{min-height:40px;padding:0 14px;border-radius:999px;font-size:13px;max-width:100%}
+  .link-chip .ico{width:13px;height:13px}
+  .link-chip .lc-x{display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;margin:-4px -8px -4px 0;
+    border-radius:6px;color:inherit;cursor:pointer}
+  .link-chip .lc-x .ico{width:12px;height:12px}
+  .sh-link{display:inline-flex;align-items:center;gap:6px;margin:0 0 8px;font-size:13px;color:var(--accent);
+    text-decoration:none;font-weight:600;min-height:32px}
+  .sh-link .ico{width:16px;height:16px}
+  @media (hover:hover){.sh-link:hover{text-decoration:underline}}
   #syncMsg{display:none;font-size:12px;color:var(--danger);padding:4px 2px 0}
   #syncMsg.show{display:block}
 
@@ -631,6 +643,7 @@
   <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16M9.5 7V4.5h5V7M6.5 7l1 12.5h9L17.5 7"/></symbol>
   <symbol id="i-note" viewBox="0 0 24 24"><path d="M5.5 4.5h8l5.5 5.5v10h-13.5z"/><path d="M13 4.5V10h5.5"/></symbol>
   <symbol id="i-link" viewBox="0 0 24 24"><path d="M10.3 13.7a3.7 3.7 0 0 0 5.6.4l2.4-2.4a3.7 3.7 0 0 0-5.2-5.2l-1.4 1.4"/><path d="M13.7 10.3a3.7 3.7 0 0 0-5.6-.4l-2.4 2.4a3.7 3.7 0 0 0 5.2 5.2l1.4-1.4"/></symbol>
+  <symbol id="i-chat" viewBox="0 0 24 24"><path d="M4.5 5h15a1 1 0 0 1 1 1v9.5a1 1 0 0 1-1 1h-8.2L7 20v-3.5H4.5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z"/><path d="M8 9.5h8M8 12.5h5"/></symbol>
   <symbol id="i-undo" viewBox="0 0 24 24"><path d="M4 9.5h11a5 5 0 0 1 0 10H9"/><path d="M7.5 6L4 9.5 7.5 13"/></symbol>
   <symbol id="i-key" viewBox="0 0 24 24"><rect x="2.5" y="6" width="19" height="12" rx="2.5"/><path d="M6.5 9.8h.01M10 9.8h.01M13.5 9.8h.01M17 9.8h.01M6.5 13.6h.01M17 13.6h.01M9.5 13.6h5"/></symbol>
   <symbol id="i-sliders" viewBox="0 0 24 24"><path d="M4 8h9M17.5 8H20M4 16h4.5M13 16h7"/><circle cx="15" cy="8" r="2.2"/><circle cx="10.5" cy="16" r="2.2"/></symbol>
@@ -996,7 +1009,7 @@ function repeatHtml(t){
    「追加」ボタンで確定。期限(カレンダー)・カテゴリは下のチップから任意で選ぶ */
 let cap=null;
 function capReset(keepAdded){
-  cap={today:false,due:'',cat:null,subs:[],subsOpen:false,memo:false,panel:null,
+  cap={today:false,due:'',cat:null,subs:[],subsOpen:false,memo:false,panel:null,link:'',
     calMonth:todayStr().slice(0,7),added:keepAdded&&cap?cap.added:[]};
 }
 function capDueQuick(){
@@ -1066,12 +1079,14 @@ function openCapture(){
       <button class="chip-l acc cap-chip" data-action="cap-today" aria-pressed="false">${ic('i-sun')}今日やる</button>
       <button class="chip-l acc cap-chip" data-action="cap-due" aria-expanded="false">${ic('i-cal')}<span>期限</span></button>
       <button class="chip-l acc cap-chip" data-action="cap-cat" aria-expanded="false">${ic('i-list')}<span>カテゴリ</span></button>
+      <span id="capLink"></span>
       <button class="btn primary cap-add" data-action="cap-add" hidden>追加${ic('i-up')}</button>
     </div>
     <div class="cap-panel" id="capPanel" hidden></div>
   </div></div>`;
   fitOverlay();
   capRefresh();
+  $('#capTitle').addEventListener('paste',e=>{if(cap)pasteLink(e,u=>{cap.link=u; capRefresh();});});
   $('#capTitle').focus();
 }
 function capRefresh(){
@@ -1092,6 +1107,8 @@ function capRefresh(){
   const cb=sh.querySelector('[data-action="cap-cat"]');
   cb.classList.toggle('on',!!cap.cat); cb.setAttribute('aria-expanded',String(cap.panel==='cat'));
   cb.querySelector('span').textContent=cap.cat||'カテゴリ';
+  sh.querySelector('#capLink').innerHTML=cap.link?linkChipHtml(cap.link,'cap-link-clear'):'';
+  $('#capTitle').placeholder=cap.link?'何をする? 短く書いて Enter':'思いついたことを書いて Enter';
   const pn=sh.querySelector('#capPanel'); pn.hidden=!cap.panel; pn.innerHTML=cap.panel?capPanelHtml():'';
   sh.querySelector('#capAdded').innerHTML=cap.added.length?
     `<div class="sh-label" style="margin:0 0 2px">いま追加した分</div>`+cap.added.slice(0,5).map(x=>`<div>${ic('i-tick')}${esc(x)}</div>`).join(''):'';
@@ -1111,10 +1128,10 @@ function capSubAdd(){
 function capAdd(){
   const ti=$('#capTitle'), mm=$('#capMemo'); if(!ti||!cap)return;
   capSubAdd(); // 追加欄に書きかけの小タスクも含める
-  const raw=ti.value.trim(); if(!raw){ti.focus();return;}
+  const raw=ti.value.trim(); if(!raw){if(cap.link)toast('何をするか短く書いてから Enter'); ti.focus();return;}
   const p=parseCapture(raw); // 入力記法もそのまま使える
   if(!p.title){toast('タスク名が空です');return;}
-  const memo=cap.memo&&mm?mm.value.trim():'';
+  const memo=memoWithLink(cap.memo&&mm?mm.value.trim():'',cap.link||p.link);
   const bucket=cap.today?'today':p.bucket;
   const subs=cap.subs.filter(x=>x.title.trim());
   const t={id:uid(),title:p.title,bucket,status:'todo',category:cap.cat||p.category,cost:p.cost,priority:p.priority,
@@ -1122,7 +1139,8 @@ function capAdd(){
     ...(subs.length?{subs}:{})};
   data.tasks.unshift(t); commit();
   ti.value=''; if(mm){mm.value=''; mm.style.height='';}
-  const extra=[subs.length?'小タスク'+subs.length:'',memo?'メモあり':''].filter(Boolean).join('・');
+  const lk=firstUrl(memo), memoText=lk?memo.replace(lk,'').trim():memo;
+  const extra=[subs.length?'小タスク'+subs.length:'',lk?linkLabel(lk):'',memoText?'メモあり':''].filter(Boolean).join('・');
   const added=t.title+(extra?'('+extra+')':'');
   capReset(true); cap.added.unshift(added);
   capRefresh(); ti.focus();
@@ -1351,10 +1369,44 @@ function subAdd(){
 }
 /* メモ欄を中身に合わせて伸ばす(上限は CSS の max-height) */
 function autoGrow(el){if(!el||!el.offsetParent)return; el.style.height='auto'; el.style.height=(el.scrollHeight+2)+'px';}
+/* ---- 貼ったリンク(Google Chat のメッセージなど)。タスクのメモ末尾に URL として持つ(項目は増やさない) ---- */
+const URL_RE=/https?:\/\/[^\s<>"']+/;
+function firstUrl(s){return ((s||'').match(URL_RE)||[])[0]||'';}
+function isChatUrl(u){
+  try{const x=new URL(u);
+    return x.hostname==='chat.google.com'||(x.hostname==='mail.google.com'&&(/^\/chat(\/|$)/.test(x.pathname)||/^#chat\//.test(x.hash)));
+  }catch(_){return false;}
+}
+function linkLabel(u){return isChatUrl(u)?'Google Chat':'リンク';}
+/* 貼った文字から URL を抜き出す。残りの文字は1行目だけをタイトル候補にする */
+function splitPasted(text){
+  const url=firstUrl(text); if(!url)return null;
+  const rest=text.replace(url,' ').split(/\r?\n/).map(x=>x.replace(/\s+/g,' ').trim()).find(Boolean)||'';
+  return {url,rest};
+}
+function linkChipHtml(url,action){
+  return `<span class="chip on link-chip" title="${esc(url)}">${ic(isChatUrl(url)?'i-chat':'i-link')}${linkLabel(url)}のリンク付き`+
+    (action?`<button class="lc-x" data-action="${action}" aria-label="リンクを外す" title="リンクを外す">${ic('i-x')}</button>`:'')+'</span>';
+}
+function memoWithLink(memo,url){
+  if(!url||(memo||'').includes(url))return memo||'';
+  return memo?memo+'\n'+url:url;
+}
+/* 入力欄に貼り付けたら URL を取り出して setLink に渡し、欄には残りの文字だけ入れる */
+function pasteLink(e,setLink){
+  const text=(e.clipboardData||window.clipboardData)?.getData('text')||'';
+  const sp=splitPasted(text); if(!sp)return false;
+  e.preventDefault();
+  const el=e.target;
+  el.setRangeText(sp.rest,el.selectionStart,el.selectionEnd,'end');
+  setLink(sp.url);
+  return true;
+}
 /* メモの印。URLを含むメモは一覧から直接開けるようリンクにする(行の高さは変えない) */
 function memoMarkHtml(t){
   if(!t.memo)return '';
-  const url=(t.memo.match(/https?:\/\/[^\s<>"']+/)||[])[0];
+  const url=firstUrl(t.memo);
+  if(url&&isChatUrl(url))return `<a class="memo-i memo-link" href="${esc(url)}" target="_blank" rel="noopener" title="Google Chat で開く">${ic('i-chat')}</a>`;
   if(url)return `<a class="memo-i memo-link" href="${esc(url)}" target="_blank" rel="noopener" title="${esc(t.memo)}">${ic('i-link')}</a>`;
   return `<span class="memo-i" title="${esc(t.memo)}">${ic('i-note')}</span>`;
 }
@@ -1438,6 +1490,11 @@ function catChipsHtml(t){
     <button class="chip-l add" data-action="cat-chip" data-v="__new">＋ 新規</button>
   </div>`;
 }
+/* 編集シート: メモにリンクがあれば、すぐ開けるボタンを出す */
+function shLinkHtml(memo){
+  const u=firstUrl(memo); if(!u)return '';
+  return `<a class="sh-link" href="${esc(u)}" target="_blank" rel="noopener">${ic(isChatUrl(u)?'i-chat':'i-link')}${isChatUrl(u)?'Google Chat で開く':'リンクを開く'}</a>`;
+}
 function openTaskSheet(id){
   const t=byId(id); if(!t)return;
   editId=id;
@@ -1460,6 +1517,7 @@ function openTaskSheet(id){
     <div class="sh-label">カテゴリ</div>
     ${catChipsHtml(t)}
     <div class="sh-label">メモ(URL貼付可)</div>
+    <div id="shLink">${shLinkHtml(t.memo)}</div>
     <textarea class="grow" rows="3" data-field="memo" data-id="${t.id}">${esc(t.memo||'')}</textarea>
     <div class="sheet-actions">
       <button class="btn danger" data-action="delete" data-id="${t.id}">削除</button>
@@ -2164,9 +2222,12 @@ document.addEventListener('click',e=>{
         v=name.trim(); if(!data.categories.includes(v)){data.categories.push(v); commit();}}
       cap.cat=v||null; cap.panel=null; capRefresh();} break;
     case 'cap-add': capAdd(); break;
+    case 'cap-link-clear': if(cap){cap.link=''; capRefresh(); $('#capTitle').focus();} break;
+    case 'top-link-clear': setTopLink(''); $('#capture').focus(); break;
     case 'cap-open':{ /* 上の欄に書きかけの文字があれば、それをタイトルにしてメモ欄を開く */
-      const v=$('#capture').value.trim(); $('#capture').value=''; renderCaptureHint();
+      const v=$('#capture').value.trim(), lk=topLink; $('#capture').value=''; setTopLink('');
       openCapture();
+      if(lk){cap.link=lk; capRefresh();}
       if(v){$('#capTitle').value=v; cap.memo=true; capRefresh(); $('#capMemo').focus();}
       break;}
     case 'sub-toggle': if(editId){const sid=el.dataset.sid; setSubs(s=>s.map(x=>x.id===sid?{...x,done:!x.done}:x));} break;
@@ -2286,7 +2347,8 @@ document.addEventListener('change',e=>{
 /* ---- クイックキャプチャ: 入力記法パーサ ---- */
 function parseCapture(raw){
   let s=' '+raw.replace(/　/g,' ')+' ';
-  const out={title:'',bucket:'inbox',priority:null,cost:null,due:null,category:null};
+  const out={title:'',bucket:'inbox',priority:null,cost:null,due:null,category:null,link:''};
+  s=s.replace(/\shttps?:\/\/[^\s<>"']+(?=\s)/,m=>{out.link=m.trim();return ' ';});
   const bm={'今日':'today','今週':'week','あとで':'later','いつか':'someday','待ち':'waiting','連絡待ち':'waiting'};
   s=s.replace(/\s[@＠](今日|今週|あとで|いつか|連絡待ち|待ち)(?=\s)/g,(m,b)=>{out.bucket=bm[b];return ' ';});
   const pm={'高':'high','1':'high','中':'mid','2':'mid','低':'low','3':'low'};
@@ -2306,37 +2368,52 @@ function parseCapture(raw){
 }
 function taskFromCapture(p){
   const t={id:uid(),title:p.title,bucket:p.bucket,status:'todo',category:p.category,
-    cost:p.cost,priority:p.priority,due:p.due,memo:'',order:null,
+    cost:p.cost,priority:p.priority,due:p.due,memo:memoWithLink('',p.link),order:null,
     createdAt:nowISO(),updatedAt:nowISO(),completedAt:null};
   if(p.bucket==='waiting'){t.waitingFor=null; t.waitingSince=todayStr();}
   return t;
 }
+let topLink=''; // 上の入力欄に貼ったリンク(追加するまで保持)
+function setTopLink(u){
+  topLink=u||'';
+  $('#capture').placeholder=topLink?'何をする? 短く書いて Enter':'タスクを追加  例: 見積確認 @今日 !高 0.5h #企画';
+  renderCaptureHint();
+}
 function renderCaptureHint(){
   const el=$('#captureHint'), v=$('#capture').value;
-  if(!v.trim()){el.classList.remove('show');el.innerHTML='';return;}
+  if(!v.trim()&&!topLink){el.classList.remove('show');el.innerHTML='';return;}
   const p=parseCapture(v);
   el.innerHTML=[
+    topLink?linkChipHtml(topLink,'top-link-clear'):'',
     `<span class="chip ${p.bucket!=='inbox'?'on':''}">${BUCKET_LABEL[p.bucket]}</span>`,
     p.priority?`<span class="chip on">優先度 ${PRIO_LABEL[p.priority]}</span>`:'',
     p.cost!=null?`<span class="chip on">${p.cost}h</span>`:'',
     p.due?`<span class="chip on">期限 ${fmtDue(p.due)}</span>`:'',
-    p.category?`<span class="chip on">${esc(p.category)}</span>`:''
+    p.category?`<span class="chip on">${esc(p.category)}</span>`:'',
+    p.link&&!topLink?linkChipHtml(p.link,''):''
   ].join('');
   el.classList.add('show');
 }
 $('#capture').addEventListener('input',renderCaptureHint);
-document.addEventListener('input',e=>{if(e.target.matches&&e.target.matches('textarea.grow'))autoGrow(e.target);});
+$('#capture').addEventListener('paste',e=>pasteLink(e,setTopLink));
+document.addEventListener('input',e=>{
+  if(!e.target.matches)return;
+  if(e.target.matches('textarea.grow'))autoGrow(e.target);
+  if(e.target.matches('#modal-root textarea[data-field="memo"]')){const b=$('#shLink'); if(b)b.innerHTML=shLinkHtml(e.target.value);}
+});
 $('#capture').addEventListener('keydown',e=>{
   if(e.isComposing||e.keyCode===229)return;
   if(e.key==='Enter'){
-    const v=e.target.value.trim(); if(!v)return;
+    const v=e.target.value.trim();
+    if(!v){if(topLink)toast('何をするか短く書いてから Enter');return;}
     const p=parseCapture(v);
     if(!p.title){toast('タスク名が空です');return;}
+    if(topLink)p.link=topLink;
     data.tasks.unshift(taskFromCapture(p)); commit();
-    e.target.value=''; renderCaptureHint();
+    e.target.value=''; setTopLink('');
     toast(BUCKET_LABEL[p.bucket]+' に追加しました');
-  }else if(e.key==='Escape'&&e.target.value){
-    e.target.value=''; renderCaptureHint(); e.stopPropagation();
+  }else if(e.key==='Escape'&&(e.target.value||topLink)){
+    e.target.value=''; setTopLink(''); e.stopPropagation();
   }
 });
 
