@@ -15,7 +15,8 @@
 - PWA: `manifest.webmanifest` + `icons/`(元は `icons/icon.svg`。PNGはこれから書き出す)+ `sw.js`。SWは同じサイトのGETだけを「ネット優先・失敗時キャッシュ」で扱い、GitHub API(データ)には触れない。tasks.json をキャッシュしない。古い版が残る原因になるのでキャッシュ優先にしない
 - `SETUP.md` は利用者向けの手順書。`CLAUDE.md`(このファイル)は開発ルール
 - 端末の追加接続は `#join=<暗号文>` のURL(QRコード)で渡す。接続情報は合言葉から PBKDF2→AES-GCM で暗号化し、トークンを平文でURL・画面・localStorage以外に出さない。QRコードは外部依存なしの自前実装(`qrEncode`)
-- 主な localStorage キー: `pmtt.config`(接続設定・トークン)/ `pmtt.cache`(データ+sha+dirty)/ `pmtt.tombstones`(削除の墓標)/ `pmtt.daily`(毎日の棚卸し記録。端末ローカルで同期対象外)
+- 主な localStorage キー: `pmtt.config`(接続設定・トークン)/ `pmtt.cache`(データ+sha+dirty)/ `pmtt.tombstones`(削除の墓標)/ `pmtt.daily`(毎日の棚卸し記録。端末ローカルで同期対象外)/ `pmtt.gcal`(Googleカレンダー連携のURL・合言葉)/ `pmtt.gcal.titles`(取り込んだ会議のタイトル。どちらも端末ローカルで同期しない)
+- Googleカレンダー連携: 会社アカウントに置いた Apps Script ウェブアプリ(`gcalScript()` が合言葉入りで生成)に `fetch` で POST するだけ。OAuth やライブラリは使わない(1時間ごとの再ログインが要らず「常に同期」の要望を満たすため)。取り込むのは「出席」回答の予定(主催で参加者ありも含む)だけで、`data.blocks` に `src:'gcal'`・id=`gc-<予定キーのハッシュ>`・**title は空**で入れる(会議の内容を pm-task-data に送らないというユーザーの方針。タイトルは端末ローカル `pmtt.gcal.titles` にだけ置き、表示は `blockTitle()` を通す)。スクリプトが返すのは時間とタイトルだけ、読み取りは8日分まで。**カレンダーへの書き込みはしない**(ユーザー判断: 予定はこのアプリの時間割で見る)。スクリプトの権限は `appsscript.json` の `oauthScopes` で `calendar.readonly` に絞る(`GCAL_MANIFEST`)。スクリプトを変えたら、既存ユーザーは貼り直し+新バージョンでのデプロイが必要になるので慎重に
 
 ## データモデル
 
