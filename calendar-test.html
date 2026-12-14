@@ -1,0 +1,203 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<meta name="robots" content="noindex">
+<title>PMタスク — Googleカレンダー連携の検証</title>
+<!--
+  検証専用ページ(本体 index.html とは独立)。
+  会社の Google アカウントで「ログイン → 予定の読み取り → テスト予定の書き込み」ができるかを確かめる。
+  - クライアントIDは画面で入力し、この端末の localStorage(pmtt.caltest)にだけ保存する。リポジトリには入れない
+  - アクセストークンはメモリにだけ持ち、保存しない。ページを閉じれば消える
+  - Google のログイン部品(accounts.google.com/gsi/client)を読み込むのはこのページだけ
+-->
+<style>
+  :root{--bg:#f6f6f4;--card:#fff;--text:#1b1c20;--muted:#63656d;--line:#e4e4e0;--accent:#1a66ad;--accent-soft:#e7f0f8;
+    --danger:#a8321f;--danger-soft:#fceeea;--ok:#0b6f5b;--ok-soft:#e2f2ee;--warn:#946820;--warn-soft:#fbf2e2}
+  @media (prefers-color-scheme:dark){:root{--bg:#14171d;--card:#1e232b;--text:#f0f2f6;--muted:#aab3c0;--line:#2d333d;--accent:#64aee4;--accent-soft:#1b2c3a;
+    --danger:#f59684;--danger-soft:#3a231e;--ok:#5fd3b6;--ok-soft:#1b3630;--warn:#e0bd7e;--warn-soft:#302819}}
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","Hiragino Sans","Yu Gothic UI","Noto Sans JP",Meiryo,sans-serif;
+    background:var(--bg);color:var(--text);font-size:14px;line-height:1.6;max-width:640px;margin:0 auto;padding:20px 14px 60px}
+  h1{font-size:20px;font-weight:800;margin-bottom:4px}
+  .lead{color:var(--muted);font-size:13px;margin-bottom:16px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px;margin-bottom:12px}
+  .card h2{font-size:15px;margin-bottom:8px;display:flex;gap:8px;align-items:center}
+  .num{display:inline-flex;width:22px;height:22px;border-radius:50%;background:var(--accent-soft);color:var(--accent);font-size:12px;font-weight:800;align-items:center;justify-content:center;flex:none}
+  .card p{font-size:13px;color:var(--muted);margin-bottom:10px}
+  input{font:inherit;font-size:16px;color:var(--text);background:var(--card);border:1px solid var(--line);border-radius:10px;padding:9px 11px;width:100%}
+  button{font:inherit;font-weight:700;border:none;border-radius:11px;padding:10px 16px;min-height:44px;cursor:pointer;background:var(--accent);color:#fff}
+  button.sub{background:var(--card);color:var(--text);border:1px solid var(--line)}
+  button:disabled{background:var(--line);color:var(--muted);cursor:default}
+  .row{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
+  .res{margin-top:10px;font-size:13px;border-radius:10px;padding:10px 12px;display:none;white-space:pre-wrap;word-break:break-word}
+  .res.show{display:block}
+  .res.ok{background:var(--ok-soft);color:var(--text)} .res.ok b{color:var(--ok)}
+  .res.ng{background:var(--danger-soft);color:var(--text)} .res.ng b{color:var(--danger)}
+  .res.info{background:var(--warn-soft);color:var(--text)} .res.info b{color:var(--warn)}
+  ul.ev{list-style:none;margin-top:6px}
+  ul.ev li{padding:4px 0;border-bottom:1px solid var(--line);font-variant-numeric:tabular-nums}
+  ul.ev li:last-child{border-bottom:none}
+  code{font-size:12px;background:var(--bg);padding:1px 5px;border-radius:5px}
+  .origin{font-weight:700;color:var(--text)}
+  details{margin-top:8px;font-size:12.5px;color:var(--muted)}
+  summary{cursor:pointer}
+</style>
+</head>
+<body>
+<h1>Googleカレンダー連携の検証</h1>
+<p class="lead">会社のGoogleアカウントで、PMタスクからカレンダーを読み書きできるかを確かめるページです。タスクデータには一切触れません。</p>
+
+<div class="card">
+  <h2><span class="num">1</span>クライアントIDを入れる</h2>
+  <p>Google Cloud で作った「OAuth クライアントID」を貼り付けます。この端末にだけ保存されます。<br>
+  承認済みの JavaScript 生成元には <span class="origin" id="origin"></span> を登録してください。</p>
+  <input id="cid" placeholder="xxxxxxxx.apps.googleusercontent.com" autocomplete="off" spellcheck="false">
+  <div class="row"><button id="saveCid">保存</button></div>
+  <div class="res" id="r1"></div>
+</div>
+
+<div class="card">
+  <h2><span class="num">2</span>ログインして今日の予定を読む</h2>
+  <p>ボタンを押すとGoogleの画面が開きます。<b>会社のアカウント</b>を選んでください。</p>
+  <div class="row"><button id="read" disabled>ログインして予定を読む</button></div>
+  <div class="res" id="r2"></div>
+</div>
+
+<div class="card">
+  <h2><span class="num">3</span>テスト予定を書き込む</h2>
+  <p>今日の終業後(または1時間後)に15分の予定「PMタスク連携テスト」を作り、すぐ消せます。追加の許可を求められます。</p>
+  <div class="row"><button id="write" disabled>テスト予定を作る</button><button id="del" class="sub" disabled>作った予定を消す</button></div>
+  <div class="res" id="r3"></div>
+</div>
+
+<div class="card">
+  <h2><span class="num">4</span>結果を伝える</h2>
+  <p>下の内容をコピーしてClaudeに貼ってください(予定のタイトルやメールアドレスは含みません)。</p>
+  <div class="row"><button id="copy" class="sub">結果をコピー</button></div>
+  <div class="res show info" id="summary"></div>
+</div>
+
+<script>
+'use strict';
+const $=s=>document.querySelector(s);
+const LS='pmtt.caltest';
+const SC_READ='https://www.googleapis.com/auth/calendar.events.readonly';
+const SC_WRITE='https://www.googleapis.com/auth/calendar.events';
+const API='https://www.googleapis.com/calendar/v3/calendars/primary/events';
+let token=null, granted='', created=null, gisReady=false;
+const log={ログイン:'未実施',読み取り:'未実施',書き込み:'未実施',削除:'未実施',アカウントの種類:'不明'};
+
+$('#origin').textContent=location.origin;
+const saved=JSON.parse(localStorage.getItem(LS)||'{}');
+$('#cid').value=saved.clientId||'';
+
+function show(id,cls,html){const r=$(id);r.className='res show '+cls;r.innerHTML=html;}
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+function summary(){
+  $('#summary').textContent=Object.entries(log).map(([k,v])=>`${k}: ${v}`).join('\n')+`\n生成元: ${location.origin}\n日時: ${new Date().toLocaleString('ja-JP')}`;
+}
+function refresh(){
+  const ok=gisReady&&$('#cid').value.trim().endsWith('.apps.googleusercontent.com');
+  $('#read').disabled=!ok; $('#write').disabled=!ok; $('#del').disabled=!created; summary();
+}
+
+/* Google のログイン部品を読み込む */
+const sc=document.createElement('script');
+sc.src='https://accounts.google.com/gsi/client'; sc.async=true;
+sc.onload=()=>{gisReady=true;refresh();};
+sc.onerror=()=>{show('#r1','ng','<b>Googleのログイン部品を読み込めませんでした。</b>\n会社のネットワークやブラウザの拡張機能で accounts.google.com が止められている可能性があります。');};
+document.head.appendChild(sc);
+
+$('#saveCid').onclick=()=>{
+  const v=$('#cid').value.trim();
+  if(!v.endsWith('.apps.googleusercontent.com')){show('#r1','ng','<b>形式が違います。</b>「…apps.googleusercontent.com」で終わるIDを貼ってください。');return;}
+  localStorage.setItem(LS,JSON.stringify({clientId:v})); show('#r1','ok','<b>保存しました。</b>'); refresh();
+};
+$('#cid').oninput=refresh;
+
+/* 許可を求める。scope を足していく(include_granted_scopes) */
+function authorize(scope){
+  return new Promise((resolve,reject)=>{
+    const client=google.accounts.oauth2.initTokenClient({
+      client_id:$('#cid').value.trim(), scope, include_granted_scopes:true,
+      callback:r=>{ if(r.error){reject({kind:'oauth',error:r.error,desc:r.error_description||''});return;}
+        token=r.access_token; granted=r.scope||''; resolve(r); },
+      error_callback:e=>reject({kind:'popup',error:e.type||'unknown',desc:e.message||''}),
+    });
+    client.requestAccessToken({prompt:''});
+  });
+}
+function explainAuth(e){
+  const m={
+    popup_closed:'ログイン画面が閉じられました。Googleの画面に「アクセスをブロック」「管理者」「admin_policy_enforced」などの表示が出ていた場合は、会社の管理者がこのアプリを止めています(下の説明を参照)。',
+    popup_failed_to_open:'ポップアップが開けませんでした。ブラウザのポップアップブロックを解除して、もう一度押してください。',
+    access_denied:'許可されませんでした。「キャンセル」を押したか、Googleの確認画面で止まった可能性があります。会社の管理者に止められた場合もこの表示になることがあります。',
+    admin_policy_enforced:'会社の管理者が、このアプリからのアクセスを許可していません。',
+    org_internal:'このクライアントIDは別の組織専用(内部)に設定されています。Google Cloud の「対象」を「外部」にしてください。',
+    invalid_client:'クライアントIDが正しくありません。',
+  };
+  return m[e.error]||'想定外のエラーです。';
+}
+async function api(method,url,body){
+  const r=await fetch(url,{method,headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:body?JSON.stringify(body):undefined});
+  const j=r.status===204?{}:await r.json().catch(()=>({}));
+  if(!r.ok){const er=j.error||{};throw {kind:'api',status:r.status,error:(er.errors&&er.errors[0]&&er.errors[0].reason)||er.status||'',desc:er.message||''};}
+  return j;
+}
+function explainApi(e){
+  if(e.status===403&&/accessNotConfigured|SERVICE_DISABLED/i.test(e.error+e.desc)) return 'Google Cloud で「Google Calendar API」が有効になっていません。';
+  if(e.status===403&&/insufficient/i.test(e.error+e.desc)) return '許可が足りません。確認画面でカレンダーのチェックを外した可能性があります。';
+  if(e.status===403) return '会社の設定でカレンダーへのアクセスが止められている可能性があります。';
+  if(e.status===401) return 'ログインの有効期限が切れました。もう一度押してください。';
+  return '想定外のエラーです。';
+}
+const errText=e=>`${e.kind==='api'?'HTTP '+e.status+' ':''}${e.error}${e.desc?' / '+e.desc:''}`;
+
+$('#read').onclick=async()=>{
+  show('#r2','info','Googleの画面で会社のアカウントを選んでください…');
+  try{ await authorize(SC_READ); log['ログイン']='成功'; }
+  catch(e){ log['ログイン']='失敗 ('+errText(e)+')'; show('#r2','ng',`<b>ログインできませんでした。</b>\n${esc(explainAuth(e))}\n\n<code>${esc(errText(e))}</code>`); summary(); return; }
+  try{
+    const s=new Date(); s.setHours(0,0,0,0); const e=new Date(s); e.setDate(e.getDate()+1);
+    const q=new URLSearchParams({timeMin:s.toISOString(),timeMax:e.toISOString(),singleEvents:'true',orderBy:'startTime',maxResults:'50'});
+    const j=await api('GET',API+'?'+q);
+    const items=j.items||[];
+    const dom=(j.summary||'').split('@')[1]||'';
+    log['アカウントの種類']=dom?(dom==='gmail.com'?'個人(gmail.com)':'組織のアカウント'):'不明';
+    log['読み取り']=`成功(今日の予定 ${items.length}件)`;
+    const t=d=>d?new Date(d).toLocaleTimeString('ja-JP',{hour:'2-digit',minute:'2-digit'}):'';
+    const li=items.map(it=>`<li>${it.start.dateTime?`${t(it.start.dateTime)}–${t(it.end.dateTime)}`:'終日'}  ${esc(it.summary||'(タイトルなし)')}</li>`).join('');
+    show('#r2','ok',`<b>読み取れました。</b>今日の予定は ${items.length} 件です(この一覧は画面に出すだけで、どこにも送りません)。${li?`<ul class="ev">${li}</ul>`:''}`);
+  }catch(e){ log['読み取り']='失敗 ('+errText(e)+')'; show('#r2','ng',`<b>予定を読めませんでした。</b>\n${esc(explainApi(e))}\n\n<code>${esc(errText(e))}</code>`); }
+  summary();
+};
+
+$('#write').onclick=async()=>{
+  show('#r3','info','追加の許可を求めています…');
+  try{ if(!token||!granted.includes(SC_WRITE)) await authorize(SC_WRITE+' '+SC_READ); }
+  catch(e){ log['書き込み']='許可されず ('+errText(e)+')'; show('#r3','ng',`<b>書き込みの許可が得られませんでした。</b>\n${esc(explainAuth(e))}\n\n<code>${esc(errText(e))}</code>`); summary(); return; }
+  try{
+    const now=new Date(); let s=new Date(now); s.setHours(18,0,0,0); if(s<now){s=new Date(now.getTime()+60*60000); s.setMinutes(Math.ceil(s.getMinutes()/15)*15,0,0);}
+    const e=new Date(s.getTime()+15*60000);
+    const ev=await api('POST',API,{summary:'PMタスク連携テスト',description:'PMタスクのカレンダー連携の検証で作った予定です。消してかまいません。',
+      start:{dateTime:s.toISOString()},end:{dateTime:e.toISOString()},transparency:'transparent',reminders:{useDefault:false}});
+    created=ev.id; log['書き込み']='成功';
+    show('#r3','ok',`<b>書き込めました。</b>${s.toLocaleString('ja-JP',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'})} に「PMタスク連携テスト」を作りました。Googleカレンダーで確認したら「作った予定を消す」を押してください。`);
+  }catch(e){ log['書き込み']='失敗 ('+errText(e)+')'; show('#r3','ng',`<b>予定を作れませんでした。</b>\n${esc(explainApi(e))}\n\n<code>${esc(errText(e))}</code>`); }
+  refresh();
+};
+
+$('#del').onclick=async()=>{
+  try{ await api('DELETE',API+'/'+encodeURIComponent(created)); created=null; log['削除']='成功'; show('#r3','ok','<b>テスト予定を消しました。</b>'); }
+  catch(e){ log['削除']='失敗 ('+errText(e)+')'; show('#r3','ng',`<b>消せませんでした。</b>Googleカレンダーから手で消してください。\n<code>${esc(errText(e))}</code>`); }
+  refresh();
+};
+
+$('#copy').onclick=async()=>{ summary(); try{await navigator.clipboard.writeText($('#summary').textContent);$('#copy').textContent='コピーしました';}catch(_){ } };
+refresh();
+</script>
+</body>
+</html>
