@@ -1445,7 +1445,7 @@ function overActsHtml(t){
 }
 function blockRowHtml(b){
   return `<div class="task blk-row" data-action="block-edit" data-bid="${esc(b.id)}"><span class="blk-ic">${ic(b.src==='gcal'?'i-cal':b.kind==='mtg'?'i-people':'i-dots')}</span>
-    <div class="task-main"><div class="tm-text"><div class="tm-line"><span class="slot">${hhmm(b.s)}–${hhmm(b.s+b.d)}</span><span class="title">${esc(b.title||(b.kind==='mtg'?'会議':'その他'))}</span></div><div class="tm-sub"><span class="slot-sub">${hhmm(b.s)}–${hhmm(b.s+b.d)}</span><span class="sep">·</span>${b.kind==='mtg'?'会議':'その他'}</div></div></div></div>`;
+    <div class="task-main"><div class="tm-text"><div class="tm-line"><span class="slot">${hhmm(b.s)}–${hhmm(b.s+b.d)}</span><span class="title">${esc(blockTitle(b))}</span></div><div class="tm-sub"><span class="slot-sub">${hhmm(b.s)}–${hhmm(b.s+b.d)}</span><span class="sep">·</span>${b.kind==='mtg'?'会議':'その他'}</div></div></div></div>`;
 }
 function viewTodayPlan(){
   const n=nowMin(), td=todayStr();
@@ -1490,7 +1490,7 @@ function viewTodayGrid(){
   const un=todayUnplanned();
   const items=[];
   for(const b of blocksOf(td))
-    items.push({s:b.s,e:b.s+b.d,h:pos=>`<div class="gb ev${b.d<=15?' tiny':''}" data-action="block-edit" data-bid="${esc(b.id)}" style="${pos}top:${y(b.s)}px;height:${y(b.s+b.d)-y(b.s)-2}px"><div class="gt"><span class="nm">${esc(b.title||(b.kind==='mtg'?'会議':'その他'))}</span></div><div class="gm">${hhmm(b.s)}–${hhmm(b.s+b.d)}</div></div>`});
+    items.push({s:b.s,e:b.s+b.d,h:pos=>`<div class="gb ev${b.d<=15?' tiny':''}" data-action="block-edit" data-bid="${esc(b.id)}" style="${pos}top:${y(b.s)}px;height:${y(b.s+b.d)-y(b.s)-2}px"><div class="gt"><span class="nm">${esc(blockTitle(b))}</span></div><div class="gm">${hhmm(b.s)}–${hhmm(b.s+b.d)}</div></div>`});
   for(const t of live().filter(t=>planOf(t))){
     const p=t.plan, done=t.status==='done', ov=isOverrun(t);
     let info=`${hhmm(p.s)}–${hhmm(p.s+p.d)}`;
@@ -1652,13 +1652,13 @@ function drawBlock(){
   smallSheet(`<div class="ss-t">${isNew?(bk.fill?`${hhmm(bk.s)}–${hhmm(bk.s+bk.d)} は何をしていましたか`:'会議・その他の予定'):'会議・その他'}</div>
     <div class="ss-s">タスクにしない時間です。ふりかえりの内訳に入ります</div>
     <div class="seg bk-kind">${[['mtg','会議・打ち合わせ'],['other','その他(移動・雑務)']].concat(bk.fill?[['int','差し込み対応']]:[]).map(([k,l])=>`<button data-action="bk-kind" data-v="${k}" class="${bk.kind===k?'on':''}">${l}</button>`).join('')}</div>
-    <input id="bkTitle" style="margin-top:10px" placeholder="${bk.kind==='mtg'?'例: 先方と打ち合わせ':'メモ'}(空でも可)" value="${esc(bk.title||'')}" autocomplete="off"${bk.src==='gcal'?' readonly':''}>
+    <input id="bkTitle" style="margin-top:10px" placeholder="${bk.kind==='mtg'?'例: 先方と打ち合わせ':'メモ'}(空でも可)" value="${esc(bk.src==='gcal'?blockTitle(bk):(bk.title||''))}" autocomplete="off"${bk.src==='gcal'?' readonly':''}>
     ${bk.src==='gcal'?`<div class="gc-note">${ic('i-cal')} Googleカレンダーから取り込んだ予定です。時間とタイトルはカレンダー側で変えてください</div>`:`<div class="bk-row"><span>開始</span><button class="stp-b" data-action="bk-s" data-v="-15">${ic('i-minus')}</button><b>${hhmm(bk.s)}</b><button class="stp-b" data-action="bk-s" data-v="15">${ic('i-plus')}</button></div>
     <div class="bk-row"><span>長さ</span><button class="stp-b" data-action="bk-d" data-v="-15">${ic('i-minus')}</button><b>${minLabel(bk.d)}</b><button class="stp-b" data-action="bk-d" data-v="15">${ic('i-plus')}</button></div>`}
     <div class="sheet-actions">${isNew?'':`<button class="btn danger" data-action="bk-del">${bk.src==='gcal'?'この予定を除く':'削除'}</button>`}<button class="btn primary" data-action="bk-ok">${isNew?'追加':'保存'}</button></div>`);
 }
 function blockSave(){
-  const title=($('#bkTitle')?.value||'').trim();
+  const title=bk.src==='gcal'?'':($('#bkTitle')?.value||'').trim();
   if(bk.kind==='int'){ // 差し込み対応はタスク(完了済み)として残す
     data.tasks.unshift({id:uid(),title:title||'差し込み対応',bucket:'today',status:'done',category:null,cost:null,priority:null,due:null,memo:'',order:null,
       int:true,logs:[{date:bk.date,s:bk.s,d:bk.d}],createdAt:nowISO(),updatedAt:nowISO(),completedAt:nowISO()});
@@ -1683,7 +1683,21 @@ function blockDelete(){
    - 書き込み(設定でオン/オフ): 今日の時間割に置いたタスクを、PMタスク用の印(タグ)を付けた予定として作る・動かす・消す。
      対象は今日の分だけ。印のない予定には触れない
    - 接続先URLと合言葉は端末の localStorage(pmtt.gcal)にだけ置く。tasks.json には入れない */
-const LS_GCAL='pmtt.gcal';
+const LS_GCAL='pmtt.gcal', LS_GCAL_T='pmtt.gcal.titles';
+/* 取り込んだ会議のタイトルは同期データ(pm-task-data)に入れず、この端末の localStorage にだけ置く。
+   同期データには時間と区分(会議)だけ。予定のキーもそのまま送らず、ハッシュにして id に使う */
+function gcalTitles(){try{return JSON.parse(localStorage.getItem(LS_GCAL_T)||'{}')}catch(e){return{}}}
+function blockTitle(b){
+  if(b.src==='gcal')return gcalTitles()[b.id]||'会議';
+  return b.title||(b.kind==='mtg'?'会議':'その他');
+}
+function hashId(str){ // cyrb53(64bit相当の短い一方向ハッシュ)。2端末で同じ値になる
+  let h1=0xdeadbeef,h2=0x41c6ce57;
+  for(let i=0;i<str.length;i++){const c=str.charCodeAt(i);h1=Math.imul(h1^c,2654435761);h2=Math.imul(h2^c,1597334677);}
+  h1=Math.imul(h1^(h1>>>16),2246822507)^Math.imul(h2^(h2>>>13),3266489909);
+  h2=Math.imul(h2^(h2>>>16),2246822507)^Math.imul(h1^(h1>>>13),3266489909);
+  return (h2>>>0).toString(36)+(h1>>>0).toString(36);
+}
 let gcalState={status:'',msg:'',at:null}, gcalBusy=false, gcalTimer=null, gcalSentSig=null;
 function gcalCfg(){try{return JSON.parse(localStorage.getItem(LS_GCAL)||'null')}catch(e){return null}}
 function gcalSave(g){localStorage.setItem(LS_GCAL,JSON.stringify(g));}
@@ -1737,14 +1751,15 @@ async function gcalSync(opts={}){
 }
 /* 取り込んだ予定を会議(blocks)に反映する。変わったときだけ保存して他端末へ送る */
 function gcalImport(events,from,to){
-  const want=new Map();
+  const want=new Map(), titles={};
   for(const ev of events){
     const a=new Date(ev.start), z=new Date(ev.end); if(!(z>a))continue;
     const date=a.toLocaleDateString('sv-SE'); if(date<from||date>to)continue;
     const s=qFloor(a.getHours()*60+a.getMinutes());
     const e=z.toLocaleDateString('sv-SE')>date?24*60:qCeil(z.getHours()*60+z.getMinutes());
-    const id='gc-'+String(ev.key);
-    if(!tombstones[id])want.set(id,{date,s,d:Math.max(Q,e-s),title:String(ev.title||'')});
+    const id='gc-'+hashId(String(ev.key));
+    titles[id]=String(ev.title||'').slice(0,200);
+    if(!tombstones[id])want.set(id,{date,s,d:Math.max(Q,e-s),title:''});
   }
   let changed=false;
   const list=data.blocks||(data.blocks=[]);
@@ -1756,7 +1771,11 @@ function gcalImport(events,from,to){
   for(const b of list.filter(b=>b.src==='gcal'&&b.date>=from&&b.date<=to&&!want.has(b.id))){
     tombstones[b.id]=nowISO(); changed=true;
   }
-  if(changed){data.blocks=list.filter(b=>!(b.src==='gcal'&&tombstones[b.id])); dirty=true; saveLocal(); schedulePush(); render();}
+  /* タイトルは端末の中だけに置く(この範囲の分を入れ替え、古い日付の分は消す) */
+  const keep=gcalTitles(); for(const k of Object.keys(keep)){const b=list.find(x=>x.id===k); if(!b||b.date<addDays(to,-60)||(b.date>=from&&!titles[k]))delete keep[k];}
+  Object.assign(keep,titles); localStorage.setItem(LS_GCAL_T,JSON.stringify(keep));
+  if(changed){data.blocks=list.filter(b=>!(b.src==='gcal'&&tombstones[b.id])); dirty=true; saveLocal(); schedulePush();}
+  render();
 }
 function gcalChipHtml(){
   if(!gcalOn())return '';
@@ -1770,22 +1789,26 @@ function gcalScript(key){
   return `// PMタスク × Googleカレンダー連携(このファイルの内容は PMタスクの設定画面から作られました)
 // 実行ユーザー=自分 のウェブアプリとしてデプロイします。合言葉を知っている人だけが使えます。
 const KEY = '${key}';
-const DESC = 'PMタスクで時間を決めたタスクです(PMタスクが自動で作成・更新・削除します)';
+const DESC = 'PMタスクが自動で作成・更新・削除する予定です'; // タスクのメモなどは載せない
 
 function doPost(e) {
   let p;
   try { p = JSON.parse(e.postData.contents); } catch (err) { return out({ error: 'bad request' }); }
   if (p.key !== KEY) return out({ error: 'key' });
   try {
+    const from = new Date(p.from), to = new Date(p.to), ds = new Date(p.dayStart), de = new Date(p.dayEnd);
+    // 一度に読めるのは8日分、書けるのは1日分まで(合言葉が漏れたときの被害を小さくする)
+    if (!(to > from) || to - from > 8 * 86400000) return out({ error: 'range' });
+    if (p.write && (!(de > ds) || de - ds > 25 * 3600000)) return out({ error: 'range' });
     const cal = CalendarApp.getDefaultCalendar();
     let wrote = 0;
     if (p.write && Array.isArray(p.desired)) {
       const lock = LockService.getScriptLock();
       lock.waitLock(20000);
-      try { wrote = writeDay(cal, new Date(p.dayStart), new Date(p.dayEnd), p.desired); }
+      try { wrote = writeDay(cal, ds, de, p.desired); }
       finally { lock.releaseLock(); }
     }
-    const events = cal.getEvents(new Date(p.from), new Date(p.to)).filter(function (ev) {
+    const events = cal.getEvents(from, to).filter(function (ev) {
       if (ev.isAllDayEvent() || ev.getTag('pmtt')) return false;
       const st = ev.getMyStatus();
       return st === CalendarApp.GuestStatus.YES ||
@@ -1794,7 +1817,7 @@ function doPost(e) {
       return { key: ev.getId() + '_' + ev.getStartTime().getTime(), title: ev.getTitle(),
         start: ev.getStartTime().toISOString(), end: ev.getEndTime().toISOString() };
     });
-    return out({ ok: true, events: events, wrote: wrote });
+    return out({ ok: true, events: events, wrote: wrote }); // 返すのは時間とタイトルだけ(参加者・場所・説明は返さない)
   } catch (err) {
     return out({ error: String(err && err.message || err) });
   }
@@ -1811,6 +1834,7 @@ function writeDay(cal, dayStart, dayEnd, desired) {
   });
   desired.forEach(function (d) {
     const s = new Date(d.start), e = new Date(d.end), ev = byTid[d.tid];
+    if (!(e > s) || e - s > 86400000) return;
     if (ev) {
       delete byTid[d.tid];
       if (ev.getStartTime().getTime() !== s.getTime() || ev.getEndTime().getTime() !== e.getTime()) { ev.setTime(s, e); n++; }
@@ -1819,6 +1843,7 @@ function writeDay(cal, dayStart, dayEnd, desired) {
       const x = cal.createEvent(d.title, s, e, { description: DESC });
       x.setTag('pmtt', d.tid);
       x.removeAllReminders();
+      x.setVisibility(CalendarApp.Visibility.PRIVATE); // 同僚にはタイトルを見せず「予定あり」とだけ出す
       n++;
     }
   });
@@ -1852,13 +1877,14 @@ async function gcalConnect(){
 function gcalSettingsHtml(){
   const g=gcalCfg();
   if(g&&g.url&&g.key)return `<h3>Googleカレンダー</h3>
-    <p>連携中。出席と回答した予定を会議として取り込みます(開いている間は2分ごと)。${gcalState.at?`最終同期 ${hhmm(gcalState.at.getHours()*60+gcalState.at.getMinutes())}`:''}</p>
+    <p>連携中。出席と回答した予定を会議として取り込みます(開いている間は2分ごと)。会議のタイトルはこの端末の中だけに置き、同期データには時間だけを送ります。${gcalState.at?`最終同期 ${hhmm(gcalState.at.getHours()*60+gcalState.at.getMinutes())}`:''}</p>
     ${gcalState.status==='error'?`<p class="gc-err">${ic('i-alert')} ${esc(gcalState.msg)}</p>`:''}
     <div class="modal-actions" style="justify-content:flex-start;flex-wrap:wrap">
       <button class="btn" data-action="gcal-write">${g.write?'時間割のタスクを書き込む: オン':'時間割のタスクを書き込む: オフ'}</button>
       <button class="btn" data-action="gcal-now">今すぐ同期</button>
       <button class="btn" data-action="gcal-share">他の端末用にコピー</button>
       <button class="btn" data-action="gcal-copy">スクリプトをコピー</button>
+      <button class="btn" data-action="gcal-rotate">合言葉を作り直す</button>
       <button class="btn danger" data-action="gcal-off">連携を解除</button>
     </div>`;
   return `<h3>Googleカレンダー</h3>
@@ -1940,7 +1966,7 @@ function compareHtml(td,n,st){
   const box=(s,d,cls,label,col,extra='')=>{const a=Math.max(from,s),b=Math.min(to,s+d); if(b<=a)return '';
     return `<div class="cb ${cls}" ${extra} style="${col?`--cc:${col};`:''}top:${y(a)}px;height:${Math.max(7,y(b)-y(a)-2)}px"><span>${label}</span></div>`;};
   let L='',R='';
-  for(const b of blocksOf(td)){const nm=esc(b.title||(b.kind==='mtg'?'会議':'その他')); L+=box(b.s,b.d,'ev',nm); if(b.s+b.d<=n)R+=box(b.s,b.d,'ev',nm);}
+  for(const b of blocksOf(td)){const nm=esc(blockTitle(b)); L+=box(b.s,b.d,'ev',nm); if(b.s+b.d<=n)R+=box(b.s,b.d,'ev',nm);}
   for(const t of data.tasks){
     const p=planOf(t,td), logs=logsOf(t,td), col=catColor(t), done=t.status==='done';
     const base=p?(p.d0??p.d):null, a=spentOf(t,td);
@@ -3028,10 +3054,12 @@ document.addEventListener('click',e=>{
     case 'block-new': openBlock({id:uid(),date:todayStr(),kind:'mtg',title:'',s:Number(el.dataset.m),d:30}); break;
     case 'gcal-now': gcalSync({manual:true}); break;
     case 'gcal-copy': gcalCopyScript(); break;
+    case 'gcal-rotate':{const g=gcalCfg(); if(!g||!confirm('合言葉を作り直しますか?\n新しいスクリプトをコピーするので、script.google.com で貼り替えて「デプロイを管理」から新バージョンにしてください。それまで同期は止まり、ほかの端末は「他の端末用にコピー」で入れ直しが必要です'))break;
+      gcalSave({...g,key:gcalNewKey()}); gcalCopyScript(); openSettings(); break;}
     case 'gcal-share':{const g=gcalCfg(); if(g)navigator.clipboard.writeText(g.url+'#'+g.key).then(()=>toast('コピーしました。ほかの端末の設定に貼ってください','i-tick')).catch(()=>prompt('この文字列をコピーしてください',g.url+'#'+g.key)); break;}
     case 'gcal-connect': gcalConnect(); break;
     case 'gcal-write':{const g=gcalCfg(); if(g){g.write=!g.write; gcalSave(g); openSettings(); if(g.write)gcalSync();} break;}
-    case 'gcal-off': if(confirm('Googleカレンダーとの連携を解除しますか?(取り込んだ会議の記録は残ります)')){localStorage.removeItem(LS_GCAL); gcalState={status:'',msg:'',at:null}; openSettings(); render();} break;
+    case 'gcal-off': if(confirm('Googleカレンダーとの連携を解除しますか?(会議の時間の記録は残り、この端末に置いた会議タイトルは消えます)')){localStorage.removeItem(LS_GCAL); localStorage.removeItem(LS_GCAL_T); gcalState={status:'',msg:'',at:null}; openSettings(); render();} break;
     case 'block-edit':{const b=(data.blocks||[]).find(x=>x.id===el.dataset.bid); if(b)openBlock(b); break;}
     case 'fill-gap': openBlock({id:uid(),date:todayStr(),kind:'mtg',title:'',s:Number(el.dataset.s),d:Number(el.dataset.d),fill:true}); break;
     case 'bk-kind': if(bk){bk.title=$('#bkTitle').value; bk.kind=el.dataset.v; drawBlock();} break;
