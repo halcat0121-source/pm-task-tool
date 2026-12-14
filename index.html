@@ -997,7 +997,7 @@ function removeTask(id){
   data.tasks=data.tasks.filter(t=>t.id!==id);
   tombstones[id]=nowISO(); commit();
 }
-function commit(){dirty=true; saveLocal(); schedulePush(); render(); gcalSoon();}
+function commit(){dirty=true; saveLocal(); schedulePush(); render();}
 /* 連絡待ちへ移す。相手(任意)と依頼日を残し、週次レビューで催促の判断に使う。取消なら false */
 function setWaiting(id){
   const t=byId(id); if(!t)return false;
@@ -1674,14 +1674,13 @@ function blockDelete(){
 }
 
 /* ================= Googleカレンダー同期 =================
-   会社のGoogleアカウントに置いた Apps Script(ウェブアプリ)を経由して読み書きする。
+   会社のGoogleアカウントに置いた Apps Script(ウェブアプリ)を経由して予定を読む。
    OAuth のログインやり直し(1時間ごと)が要らず、開いている間は常に同期できるため。
    - 取り込み: 「出席」と回答した予定(自分が主催で参加者がいる予定を含む)を会議として data.blocks に入れる。
-     id は 'gc-'+予定のキー で決まるので、2端末が同時に取り込んでも重複しない。src:'gcal'。
+     id は 'gc-'+予定キーのハッシュ で決まるので、2端末が同時に取り込んでも重複しない。src:'gcal'。
      カレンダーから消えた・出席をやめた予定は消す(墓標付き)。アプリで「この予定を除く」と消したものは取り込み直さない。
      範囲は今週の月曜〜今日(週のふりかえり用)
-   - 書き込み(設定でオン/オフ): 今日の時間割に置いたタスクを、PMタスク用の印(タグ)を付けた予定として作る・動かす・消す。
-     対象は今日の分だけ。印のない予定には触れない
+   - 書き込みはしない(ユーザー判断: 予定はこのアプリの時間割で見ればよい)。スクリプトの権限もカレンダーの閲覧だけ
    - 接続先URLと合言葉は端末の localStorage(pmtt.gcal)にだけ置く。tasks.json には入れない */
 const LS_GCAL='pmtt.gcal', LS_GCAL_T='pmtt.gcal.titles';
 /* 取り込んだ会議のタイトルは同期データ(pm-task-data)に入れず、この端末の localStorage にだけ置く。
@@ -1698,7 +1697,7 @@ function hashId(str){ // cyrb53(64bit相当の短い一方向ハッシュ)。2�
   h2=Math.imul(h2^(h2>>>16),2246822507)^Math.imul(h1^(h1>>>13),3266489909);
   return (h2>>>0).toString(36)+(h1>>>0).toString(36);
 }
-let gcalState={status:'',msg:'',at:null}, gcalBusy=false, gcalTimer=null, gcalSentSig=null;
+let gcalState={status:'',msg:'',at:null}, gcalBusy=false;
 function gcalCfg(){try{return JSON.parse(localStorage.getItem(LS_GCAL)||'null')}catch(e){return null}}
 function gcalSave(g){localStorage.setItem(LS_GCAL,JSON.stringify(g));}
 function gcalOn(){const g=gcalCfg();return !!(g&&g.url&&g.key);}
@@ -1706,18 +1705,6 @@ function gcalNewKey(){const a=new Uint8Array(18);crypto.getRandomValues(a);retur
 function isoAt(date,min){const[y,m,d]=date.split('-').map(Number);return new Date(y,m-1,d,0,min).toISOString();}
 function addDays(date,n){const[y,m,d]=date.split('-').map(Number);return new Date(y,m-1,d+n).toLocaleDateString('sv-SE');}
 function weekStart(date){const[y,m,d]=date.split('-').map(Number);const w=(new Date(y,m-1,d).getDay()+6)%7;return addDays(date,-w);}
-/* 今日の時間割に置いたタスク = カレンダーに置きたい予定 */
-function gcalDesired(){
-  const td=todayStr();
-  return live().filter(t=>planOf(t)).map(t=>({tid:t.id,title:t.title,start:isoAt(td,t.plan.s),end:isoAt(td,t.plan.s+t.plan.d)}))
-    .sort((a,b)=>a.tid<b.tid?-1:1);
-}
-/* 編集のあと: 置いた時間が変わっていたら少し待って同期 */
-function gcalSoon(){
-  const g=gcalCfg(); if(!g||!g.url||!g.write)return;
-  if(JSON.stringify(gcalDesired())===gcalSentSig)return;
-  clearTimeout(gcalTimer); gcalTimer=setTimeout(()=>gcalSync(),2500);
-}
 async function gcalCall(g,body){
   let r;
   try{r=await fetch(g.url,{method:'POST',body:JSON.stringify({key:g.key,...body}),cache:'no-store'});}
@@ -1732,13 +1719,11 @@ async function gcalSync(opts={}){
   const g=gcalCfg(); if(!g||!g.url||!g.key)return false;
   if(gcalBusy){if(opts.manual)toast('同期中です');return false;}
   if(!navigator.onLine){gcalState={status:'error',msg:'オフラインです',at:gcalState.at};render();return false;}
-  gcalBusy=true; clearTimeout(gcalTimer);
+  gcalBusy=true;
   gcalState={...gcalState,status:'syncing'}; refreshGcalChip();
-  const td=todayStr(), from=weekStart(td), desired=g.write?gcalDesired():null;
+  const td=todayStr(), from=weekStart(td);
   try{
-    const j=await gcalCall(g,{op:'sync',from:isoAt(from,0),to:isoAt(addDays(td,1),0),
-      write:!!g.write,dayStart:isoAt(td,0),dayEnd:isoAt(addDays(td,1),0),desired});
-    if(desired)gcalSentSig=JSON.stringify(desired);
+    const j=await gcalCall(g,{op:'list',from:isoAt(from,0),to:isoAt(addDays(td,1),0)});
     gcalImport(j.events||[],from,td);
     gcalState={status:'ok',msg:'',at:new Date()};
     if(opts.manual)toast(`カレンダーと同期しました(予定 ${(j.events||[]).length}件)`,'i-cal');
@@ -1788,28 +1773,21 @@ function refreshGcalChip(){const c=$('#gcChip'); if(c)c.outerHTML=gcalChipHtml()
 function gcalScript(key){
   return `// PMタスク × Googleカレンダー連携(このファイルの内容は PMタスクの設定画面から作られました)
 // 実行ユーザー=自分 のウェブアプリとしてデプロイします。合言葉を知っている人だけが使えます。
+// カレンダーは読むだけで、書き込み・変更・削除はしません。
 const KEY = '${key}';
-const DESC = 'PMタスクが自動で作成・更新・削除する予定です'; // タスクのメモなどは載せない
 
 function doPost(e) {
   let p;
   try { p = JSON.parse(e.postData.contents); } catch (err) { return out({ error: 'bad request' }); }
   if (p.key !== KEY) return out({ error: 'key' });
   try {
-    const from = new Date(p.from), to = new Date(p.to), ds = new Date(p.dayStart), de = new Date(p.dayEnd);
-    // 一度に読めるのは8日分、書けるのは1日分まで(合言葉が漏れたときの被害を小さくする)
+    const from = new Date(p.from), to = new Date(p.to);
+    // 一度に読めるのは8日分まで(合言葉が漏れたときの被害を小さくする)
     if (!(to > from) || to - from > 8 * 86400000) return out({ error: 'range' });
-    if (p.write && (!(de > ds) || de - ds > 25 * 3600000)) return out({ error: 'range' });
     const cal = CalendarApp.getDefaultCalendar();
-    let wrote = 0;
-    if (p.write && Array.isArray(p.desired)) {
-      const lock = LockService.getScriptLock();
-      lock.waitLock(20000);
-      try { wrote = writeDay(cal, ds, de, p.desired); }
-      finally { lock.releaseLock(); }
-    }
+    // 「出席」と回答した予定(自分が主催で参加者がいる予定を含む)だけ
     const events = cal.getEvents(from, to).filter(function (ev) {
-      if (ev.isAllDayEvent() || ev.getTag('pmtt')) return false;
+      if (ev.isAllDayEvent()) return false;
       const st = ev.getMyStatus();
       return st === CalendarApp.GuestStatus.YES ||
         (st === CalendarApp.GuestStatus.OWNER && ev.getGuestList().length > 0);
@@ -1817,38 +1795,10 @@ function doPost(e) {
       return { key: ev.getId() + '_' + ev.getStartTime().getTime(), title: ev.getTitle(),
         start: ev.getStartTime().toISOString(), end: ev.getEndTime().toISOString() };
     });
-    return out({ ok: true, events: events, wrote: wrote }); // 返すのは時間とタイトルだけ(参加者・場所・説明は返さない)
+    return out({ ok: true, events: events }); // 返すのは時間とタイトルだけ(参加者・場所・説明は返さない)
   } catch (err) {
     return out({ error: String(err && err.message || err) });
   }
-}
-
-// その日の「PMタスクの印が付いた予定」を、置いたタスクの一覧に合わせる
-function writeDay(cal, dayStart, dayEnd, desired) {
-  const byTid = {};
-  let n = 0;
-  cal.getEvents(dayStart, dayEnd).forEach(function (ev) {
-    const tid = ev.getTag('pmtt');
-    if (!tid) return;
-    if (byTid[tid]) { ev.deleteEvent(); n++; } else byTid[tid] = ev;
-  });
-  desired.forEach(function (d) {
-    const s = new Date(d.start), e = new Date(d.end), ev = byTid[d.tid];
-    if (!(e > s) || e - s > 86400000) return;
-    if (ev) {
-      delete byTid[d.tid];
-      if (ev.getStartTime().getTime() !== s.getTime() || ev.getEndTime().getTime() !== e.getTime()) { ev.setTime(s, e); n++; }
-      if (ev.getTitle() !== d.title) { ev.setTitle(d.title); n++; }
-    } else {
-      const x = cal.createEvent(d.title, s, e, { description: DESC });
-      x.setTag('pmtt', d.tid);
-      x.removeAllReminders();
-      x.setVisibility(CalendarApp.Visibility.PRIVATE); // 同僚にはタイトルを見せず「予定あり」とだけ出す
-      n++;
-    }
-  });
-  Object.keys(byTid).forEach(function (tid) { byTid[tid].deleteEvent(); n++; });
-  return n;
 }
 
 function out(o) {
@@ -1856,8 +1806,15 @@ function out(o) {
 }
 `;
 }
+/* 権限を「カレンダーの閲覧」だけに絞る設定ファイル(appsscript.json) */
+const GCAL_MANIFEST=JSON.stringify({timeZone:'Asia/Tokyo',runtimeVersion:'V8',exceptionLogging:'STACKDRIVER',
+  oauthScopes:['https://www.googleapis.com/auth/calendar.readonly']},null,2);
+function gcalCopyManifest(){
+  (navigator.clipboard?navigator.clipboard.writeText(GCAL_MANIFEST):Promise.reject()).then(()=>toast('設定ファイルをコピーしました','i-tick'))
+    .catch(()=>{const ta=$('#gcScript'); if(ta){ta.style.display='block'; ta.value=GCAL_MANIFEST; ta.select();} toast('下の欄から全部コピーしてください');});
+}
 function gcalCopyScript(){
-  let g=gcalCfg()||{}; if(!g.key){g={...g,key:gcalNewKey(),write:g.write??true}; gcalSave(g);}
+  let g=gcalCfg()||{}; if(!g.key){g={...g,key:gcalNewKey()}; gcalSave(g);}
   const txt=gcalScript(g.key);
   (navigator.clipboard?navigator.clipboard.writeText(txt):Promise.reject()).then(()=>toast('スクリプトをコピーしました','i-tick'))
     .catch(()=>{const ta=$('#gcScript'); if(ta){ta.style.display='block'; ta.value=txt; ta.select();} toast('下の欄から全部コピーしてください');});
@@ -1866,7 +1823,7 @@ async function gcalConnect(){
   /* 「URL#合言葉」(他の端末用にコピーした文字列)も受け付ける */
   const [url,k2]=($('#gcUrl')?.value||'').trim().split('#'), msg=$('#gcMsg');
   if(!/^https:\/\/script\.google\.com\/.+\/exec$/.test(url)){msg.textContent='「https://script.google.com/…/exec」の形のURLを貼ってください';return;}
-  let g=gcalCfg(); if(k2)g={...(g||{}),key:k2,write:g?.write??true};
+  let g=gcalCfg(); if(k2)g={...(g||{}),key:k2};
   if(!g||!g.key){msg.textContent='先に「スクリプトをコピー」でスクリプトを作ってください(2台目以降は、1台目の「他の端末用にコピー」の文字列を貼ってください)';return;}
   msg.textContent='接続しています…';
   gcalSave({...g,url});
@@ -1880,7 +1837,6 @@ function gcalSettingsHtml(){
     <p>連携中。出席と回答した予定を会議として取り込みます(開いている間は2分ごと)。会議のタイトルはこの端末の中だけに置き、同期データには時間だけを送ります。${gcalState.at?`最終同期 ${hhmm(gcalState.at.getHours()*60+gcalState.at.getMinutes())}`:''}</p>
     ${gcalState.status==='error'?`<p class="gc-err">${ic('i-alert')} ${esc(gcalState.msg)}</p>`:''}
     <div class="modal-actions" style="justify-content:flex-start;flex-wrap:wrap">
-      <button class="btn" data-action="gcal-write">${g.write?'時間割のタスクを書き込む: オン':'時間割のタスクを書き込む: オフ'}</button>
       <button class="btn" data-action="gcal-now">今すぐ同期</button>
       <button class="btn" data-action="gcal-share">他の端末用にコピー</button>
       <button class="btn" data-action="gcal-copy">スクリプトをコピー</button>
@@ -1888,15 +1844,16 @@ function gcalSettingsHtml(){
       <button class="btn danger" data-action="gcal-off">連携を解除</button>
     </div>`;
   return `<h3>Googleカレンダー</h3>
-    <p>会社のGoogleアカウントに小さなスクリプトを置いて、カレンダーとつなぎます。出席と回答した予定が今日のリストと時間割に入り、時間割に置いたタスクはカレンダーに予定として入ります。</p>
+    <p>会社のGoogleアカウントに小さなスクリプトを置いて、カレンダーとつなぎます。出席と回答した会議が、今日のリストと時間割に入ります。カレンダーは読むだけで、書き込みはしません。</p>
     <ol class="gc-steps">
       <li>下の <b>スクリプトをコピー</b> を押す</li>
       <li>会社のアカウントで <a href="https://script.google.com/home/projects/create" target="_blank" rel="noopener">script.google.com</a> を開き(新しいプロジェクト)、中身を全部消して貼り付け、保存</li>
+      <li>左の歯車(プロジェクトの設定)で「appsscript.json マニフェスト ファイルをエディタで表示する」をオン → エディタの <b>appsscript.json</b> の中身を、下の <b>設定ファイルをコピー</b> の内容に置き換えて保存(権限を「カレンダーの閲覧」だけにする)</li>
       <li><b>デプロイ → 新しいデプロイ</b> → 種類「ウェブアプリ」、実行ユーザー「自分」、アクセスできるユーザー「全員」→ デプロイ → アクセスを承認</li>
       <li>表示された <b>ウェブアプリのURL</b> を下に貼って <b>接続</b></li>
     </ol>
     <p>2台目以降の端末は、つないだ端末の設定で「他の端末用にコピー」した文字列を下に貼って接続するだけです。</p>
-    <div class="modal-actions" style="justify-content:flex-start"><button class="btn" data-action="gcal-copy">スクリプトをコピー</button></div>
+    <div class="modal-actions" style="justify-content:flex-start"><button class="btn" data-action="gcal-copy">スクリプトをコピー</button><button class="btn" data-action="gcal-manifest">設定ファイルをコピー</button></div>
     <textarea id="gcScript" readonly style="display:none;height:120px;font-family:monospace;font-size:11px;margin-top:6px"></textarea>
     <input id="gcUrl" style="margin-top:8px" placeholder="https://script.google.com/macros/s/…/exec" autocomplete="off" spellcheck="false">
     <div class="modal-actions" style="justify-content:flex-start"><button class="btn primary" data-action="gcal-connect">接続</button></div>
@@ -3058,7 +3015,7 @@ document.addEventListener('click',e=>{
       gcalSave({...g,key:gcalNewKey()}); gcalCopyScript(); openSettings(); break;}
     case 'gcal-share':{const g=gcalCfg(); if(g)navigator.clipboard.writeText(g.url+'#'+g.key).then(()=>toast('コピーしました。ほかの端末の設定に貼ってください','i-tick')).catch(()=>prompt('この文字列をコピーしてください',g.url+'#'+g.key)); break;}
     case 'gcal-connect': gcalConnect(); break;
-    case 'gcal-write':{const g=gcalCfg(); if(g){g.write=!g.write; gcalSave(g); openSettings(); if(g.write)gcalSync();} break;}
+    case 'gcal-manifest': gcalCopyManifest(); break;
     case 'gcal-off': if(confirm('Googleカレンダーとの連携を解除しますか?(会議の時間の記録は残り、この端末に置いた会議タイトルは消えます)')){localStorage.removeItem(LS_GCAL); localStorage.removeItem(LS_GCAL_T); gcalState={status:'',msg:'',at:null}; openSettings(); render();} break;
     case 'block-edit':{const b=(data.blocks||[]).find(x=>x.id===el.dataset.bid); if(b)openBlock(b); break;}
     case 'fill-gap': openBlock({id:uid(),date:todayStr(),kind:'mtg',title:'',s:Number(el.dataset.s),d:Number(el.dataset.d),fill:true}); break;
