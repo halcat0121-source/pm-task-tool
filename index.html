@@ -1574,11 +1574,19 @@ function gdragEnd(ok){
 }
 document.addEventListener('pointerup',()=>{if(gdrag)gdragEnd(true);});
 document.addEventListener('pointercancel',()=>{if(gdrag)gdragEnd(false);});
+/* 手で置いた場所はそのまま使う(勝手にずらさない)。以前は昼休み・ほかのタスクと少しでも重なると
+   後ろの空きへ移していたため「重ならないのに置けない」ように見えた。重なる会議・タスクがあれば知らせるだけ */
+function overlapNames(m,d,exceptId){
+  const td=todayStr(), hit=[];
+  for(const b of blocksOf(td))if(m<b.s+b.d&&b.s<m+d)hit.push(blockTitle(b));
+  for(const o of live())if(o.id!==exceptId&&o.status!=='done'&&planOf(o)&&m<o.plan.s+o.plan.d&&o.plan.s<m+d)hit.push(o.title);
+  return hit;
+}
 function placeAt(t,m){
   const d=planOf(t)?t.plan.d:remainOf(t);
-  let s=m; if(busyAt(s,d,t.id))s=nextFree(d,t.id,m)??m;
-  setPlan(t,s,d); armedId=null; commit();
-  toast(s!==m?`重なるので ${hhmm(s)} に置きました`:`${hhmm(s)} に置きました`);
+  const hit=overlapNames(m,d,t.id);
+  setPlan(t,m,d); armedId=null; commit();
+  toast(hit.length?`${hhmm(m)} に置きました(「${hit[0]}」${hit.length>1?`ほか${hit.length-1}件`:''}と重なっています)`:`${hhmm(m)} に置きました`,hit.length?'i-alert':'i-tick');
 }
 /* 時間割の空いている所をタップ: 選んだタスクを置く / 置くものを選ぶ */
 function gridTap(e){
@@ -3040,7 +3048,8 @@ document.addEventListener('click',e=>{
     case 'gcal-connect': gcalConnect(); break;
     case 'gcal-manifest': gcalCopyManifest(); break;
     case 'gcal-off': if(confirm('Googleカレンダーとの連携を解除しますか?(会議の時間の記録は残り、この端末に置いた会議タイトルは消えます)')){localStorage.removeItem(LS_GCAL); localStorage.removeItem(LS_GCAL_T); gcalState={status:'',msg:'',at:null}; openSettings(); render();} break;
-    case 'block-edit':{const b=(data.blocks||[]).find(x=>x.id===el.dataset.bid); if(b)openBlock(b); break;}
+    case 'block-edit':if(armedId&&el.closest('#planLane')){const t=byId(armedId); if(t)placeAt(t,qFloor(laneMin(e.clientY))); break;} // タスクを選んでいる間は会議の上でも置ける
+    {const b=(data.blocks||[]).find(x=>x.id===el.dataset.bid); if(b)openBlock(b); break;}
     case 'fill-gap': openBlock({id:uid(),date:todayStr(),kind:'mtg',title:'',s:Number(el.dataset.s),d:Number(el.dataset.d),fill:true}); break;
     case 'bk-kind': if(bk){bk.title=$('#bkTitle').value; bk.kind=el.dataset.v; drawBlock();} break;
     case 'bk-s': if(bk){bk.title=$('#bkTitle').value; bk.s=Math.max(0,Math.min(24*60-bk.d,bk.s+Number(el.dataset.v))); drawBlock();} break;
