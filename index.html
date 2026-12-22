@@ -683,6 +683,12 @@
   .gb.ev::before{display:none}
   .gb.ev .gt>.ico{flex:none;width:14px;height:14px;margin-top:1.5px}
   .gb.ev.tiny .gt>.ico{margin-top:0;width:13px;height:13px}
+  /* 30〜45分の会議・予定は、タイトル1行+時刻を詰めて必ず両方見せる(30分の会議が一番多い) */
+  .gb.ev.short{padding-top:1px;padding-bottom:0}
+  .gb.ev.short .gt{line-height:16px}
+  .gb.ev.short .gt .nm{-webkit-line-clamp:1}
+  .gb.ev.short .gt>.ico{margin-top:1px}
+  .gb.ev.short .gm{line-height:14px}
   .gb.ev.mtg{background:var(--mtg);border:1px solid transparent;color:var(--on-mtg)}
   .gb.ev.mtg .gm{color:var(--on-mtg)}
   .gb.task-b{touch-action:none;cursor:grab;box-shadow:var(--shadow-sm)}
@@ -1509,7 +1515,7 @@ function viewTodayGrid(){
   const un=todayUnplanned();
   const items=[];
   for(const b of blocksOf(td))
-    items.push({s:b.s,e:b.s+b.d,h:pos=>`<div class="gb ev ${blockCls(b)}${b.d<=15?' tiny':b.d<=30?' small':''}" data-action="block-edit" data-bid="${esc(b.id)}" style="${pos}top:${y(b.s)}px;height:${y(b.s+b.d)-y(b.s)-2}px"><div class="gt">${blockIcon(b)}<span class="nm">${esc(blockTitle(b))}</span></div><div class="gm">${blockTitle(b)!==blockKind(b)?blockKind(b)+' · ':''}${hhmm(b.s)}–${hhmm(b.s+b.d)}</div></div>`});
+    items.push({s:b.s,e:b.s+b.d,h:pos=>`<div class="gb ev ${blockCls(b)}${b.d<=15?' tiny':b.d<=45?' short':''}" data-action="block-edit" data-bid="${esc(b.id)}" style="${pos}top:${y(b.s)}px;height:${y(b.s+b.d)-y(b.s)-2}px"><div class="gt">${blockIcon(b)}<span class="nm">${esc(blockTitle(b))}</span></div><div class="gm">${blockTitle(b)!==blockKind(b)?blockKind(b)+' · ':''}${hhmm(b.s)}–${hhmm(b.s+b.d)}</div></div>`});
   for(const t of live().filter(t=>planOf(t))){
     const p=t.plan, done=t.status==='done', ov=isOverrun(t);
     let info=`${hhmm(p.s)}–${hhmm(p.s+p.d)}`;
