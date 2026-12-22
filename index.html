@@ -683,7 +683,7 @@
   .gb.ev::before{display:none}
   .gb.ev .gt>.ico{flex:none;width:14px;height:14px;margin-top:1.5px}
   .gb.ev.tiny .gt>.ico{margin-top:0;width:13px;height:13px}
-  /* 30〜45分の会議・予定は、タイトル1行+時刻を詰めて必ず両方見せる(30分の会議が一番多い) */
+  /* 背の低い会議・予定(ふつうの画面で30〜45分)は、タイトル1行+時刻を詰めて必ず両方見せる(30分の会議が一番多い) */
   .gb.ev.short{padding-top:1px;padding-bottom:0}
   .gb.ev.short .gt{line-height:16px}
   .gb.ev.short .gt .nm{-webkit-line-clamp:1}
@@ -698,7 +698,7 @@
   .gt{display:flex;align-items:flex-start;gap:4px;font-weight:600}
   .gt .nm{flex:1;min-width:0;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;word-break:break-all}
   .gm{font-size:11px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-  .gb.small .gm{display:none}
+  .gb.small .gm,.gb.tiny .gm{display:none}
   .gb.tiny{padding-top:0;padding-bottom:0}
   .gb.tiny .gt{line-height:16px;font-size:11.5px;align-items:center}
   .gb.tiny .gt .nm{-webkit-line-clamp:1}
@@ -1497,7 +1497,20 @@ function viewTodayPlan(){
   return h;
 }
 /* ---- 時間割(予定を置く。15分きざみ) ---- */
-const GRID_PX=()=>matchMedia('(max-width:600px)').matches?72:80;
+/* 1時間の高さ。最低は PC80px / スマホ72px。縦置きモニターなど縦に余裕がある画面では、
+   ページ全体がちょうど1画面に収まるところまで伸ばす(fitGrid が描画後に実測して決める) */
+const GRID_MAX=200;
+let gridPx=0;
+const gridBase=()=>matchMedia('(max-width:600px)').matches?72:80;
+const GRID_PX=()=>Math.max(gridBase(),gridPx);
+function fitGrid(){
+  const lane=view==='today'&&todayMode==='grid'&&$('#planLane'); if(!lane)return false;
+  const [from,to]=gridRange(), rest=document.body.offsetHeight-lane.offsetHeight; // 時間割以外の高さ
+  const px=Math.max(gridBase(),Math.min(GRID_MAX,Math.floor((innerHeight-rest)/((to-from)/60))));
+  if(px===GRID_PX())return false;
+  gridPx=px; return true;
+}
+addEventListener('resize',()=>{if(!gdrag&&fitGrid())render();});
 function gridRange(){
   const td=todayStr(); let a=8*60,b=19*60;
   for(const t of live())if(planOf(t)){a=Math.min(a,Math.floor(t.plan.s/60)*60);b=Math.max(b,Math.ceil((t.plan.s+t.plan.d)/60)*60);}
@@ -1514,15 +1527,16 @@ function viewTodayGrid(){
   const [from,to]=gridRange(), px=GRID_PX(), g=hoursHtml(from,to,px), y=g.y, n=nowMin(), td=todayStr();
   const un=todayUnplanned();
   const items=[];
+  const hOf=d=>d/60*px; // 高さで出す情報を決める(伸びた画面では短い予定にも時刻が入る)
   for(const b of blocksOf(td))
-    items.push({s:b.s,e:b.s+b.d,h:pos=>`<div class="gb ev ${blockCls(b)}${b.d<=15?' tiny':b.d<=45?' short':''}" data-action="block-edit" data-bid="${esc(b.id)}" style="${pos}top:${y(b.s)}px;height:${y(b.s+b.d)-y(b.s)-2}px"><div class="gt">${blockIcon(b)}<span class="nm">${esc(blockTitle(b))}</span></div><div class="gm">${blockTitle(b)!==blockKind(b)?blockKind(b)+' · ':''}${hhmm(b.s)}–${hhmm(b.s+b.d)}</div></div>`});
+    items.push({s:b.s,e:b.s+b.d,h:pos=>`<div class="gb ev ${blockCls(b)}${hOf(b.d)<34?' tiny':hOf(b.d)<=60?' short':''}" data-action="block-edit" data-bid="${esc(b.id)}" style="${pos}top:${y(b.s)}px;height:${y(b.s+b.d)-y(b.s)-2}px"><div class="gt">${blockIcon(b)}<span class="nm">${esc(blockTitle(b))}</span></div><div class="gm">${blockTitle(b)!==blockKind(b)?blockKind(b)+' · ':''}${hhmm(b.s)}–${hhmm(b.s+b.d)}</div></div>`});
   for(const t of live().filter(t=>planOf(t))){
     const p=t.plan, done=t.status==='done', ov=isOverrun(t);
     let info=`${hhmm(p.s)}–${hhmm(p.s+p.d)}`;
     if(done){const a=spentOf(t,td), df=a-(p.d0??p.d);
       info=`実績 ${minLabel(a)}`+(df>0?` <span class="dv over">+${minLabel(df)}</span>`:df<0?` <span class="dv under">−${minLabel(-df)}</span>`:'');}
     else if(ov)info=`<span class="dv over">予定の時間を過ぎました</span>`;
-    items.push({s:p.s,e:p.s+p.d,h:pos=>`<div class="gb task-b${done?' done':''}${ov?' ov':''}${p.d<=15?' tiny':p.d<=30?' small':''}" data-gid="${t.id}" style="${pos}--cc:${catColor(t)};top:${y(p.s)}px;height:${y(p.s+p.d)-y(p.s)-2}px">
+    items.push({s:p.s,e:p.s+p.d,h:pos=>`<div class="gb task-b${done?' done':''}${ov?' ov':''}${hOf(p.d)<34?' tiny':hOf(p.d)<=40?' small':''}" data-gid="${t.id}" style="${pos}--cc:${catColor(t)};top:${y(p.s)}px;height:${y(p.s+p.d)-y(p.s)-2}px">
       <div class="gt"><button class="gck" data-action="toggle-done" data-id="${t.id}" aria-label="完了にする / 戻す">${ic(done?'i-check':'i-circle')}</button><span class="nm">${esc(t.title)}</span></div>
       <div class="gm">${info}</div>${done?'':`<div class="grs" data-grs="${t.id}" title="下に引いて長さを変える"></div>`}</div>`});
   }
@@ -1976,32 +1990,37 @@ function dayReviewHtml(){
 /* 予定(左)と実績(右)を並べた細い時間割。予定より長くかかった分・余った分を橙で示す */
 function compareHtml(td,n,st){
   const px=44, from=DAY_WORK[0], to=DAY_WORK[1], g=hoursHtml(from,to,px), y=g.y;
-  const box=(s,d,cls,label,col,extra='')=>{const a=Math.max(from,s),b=Math.min(to,s+d); if(b<=a)return '';
-    return `<div class="cb ${cls}" ${extra} style="${col?`--cc:${col};`:''}top:${y(a)}px;height:${Math.max(7,y(b)-y(a)-2)}px"><span>${label}</span></div>`;};
-  let L='',R='';
-  for(const b of blocksOf(td)){const nm=esc(blockTitle(b)), cls='ev '+blockCls(b); L+=box(b.s,b.d,cls,nm); if(b.s+b.d<=n)R+=box(b.s,b.d,cls,nm);}
+  const box=(s,d,cls,label,col,extra='')=>pos=>{const a=Math.max(from,s),b=Math.min(to,s+d); if(b<=a)return '';
+    return `<div class="cb ${cls}" ${extra} style="${pos}${col?`--cc:${col};`:''}top:${y(a)}px;height:${Math.max(7,y(b)-y(a)-2)}px"><span>${label}</span></div>`;};
+  /* 同じ時間に重なるものは時間割と同じく横に並べる。予定とその「−15分」のように同じタスクの部品は1つのまとまりで置く */
+  const L=[],R=[];
+  const add=(side,s,d,...parts)=>{if(s<to&&s+d>from)side.push({s,e:s+d,h:pos=>parts.map(f=>f(pos)).join('')});};
+  const lay=side=>packCols(side).map(x=>x.h(x.pos)).join('');
+  for(const b of blocksOf(td)){const nm=esc(blockTitle(b)), cls='ev '+blockCls(b); add(L,b.s,b.d,box(b.s,b.d,cls,nm)); if(b.s+b.d<=n)add(R,b.s,b.d,box(b.s,b.d,cls,nm));}
   for(const t of data.tasks){
     const p=planOf(t,td), logs=logsOf(t,td), col=catColor(t), done=t.status==='done';
     const base=p?(p.d0??p.d):null, a=spentOf(t,td);
     if(p){
-      L+=box(p.s,base,done?'pl':isOverrun(t)?'pl open late':'pl open',esc(t.title),col);
-      if(done&&a<base)L+=box(p.s+a,base-a,'short',`−${minLabel(base-a)}`); // 予定より早く終わった分
+      const parts=[box(p.s,base,done?'pl':isOverrun(t)?'pl open late':'pl open',esc(t.title),col)];
+      if(done&&a<base)parts.push(box(p.s+a,base-a,'short',`−${minLabel(base-a)}`)); // 予定より早く終わった分
+      add(L,p.s,base,...parts);
     }
     let acc=0;
     for(const l of logs){
       const cls=t.int?'ac int':p?'ac':'ac unpl';
       if(base!=null&&done&&acc+l.d>base){ // 予定を超えた分を橙で分けて描く
-        const inPlan=Math.max(0,base-acc);
-        if(inPlan)R+=box(l.s,inPlan,cls,esc(t.title),col);
-        R+=box(l.s+inPlan,l.d-inPlan,'over',`+${minLabel(l.d-inPlan)}`);
-      }else R+=box(l.s,l.d,cls,esc(t.title)+(p||t.int?'':' <em>予定外</em>'),col);
+        const inPlan=Math.max(0,base-acc), parts=[];
+        if(inPlan)parts.push(box(l.s,inPlan,cls,esc(t.title),col));
+        parts.push(box(l.s+inPlan,l.d-inPlan,'over',`+${minLabel(l.d-inPlan)}`));
+        add(R,l.s,l.d,...parts);
+      }else add(R,l.s,l.d,box(l.s,l.d,cls,esc(t.title)+(p||t.int?'':' <em>予定外</em>'),col));
       acc+=l.d;
     }
   }
-  for(const [a,b] of st.gaps)R+=box(a,b-a,'gap','記録なし','',`data-action="fill-gap" data-s="${a}" data-d="${b-a}" role="button"`);
+  for(const [a,b] of st.gaps)add(R,a,b-a,box(a,b-a,'gap','記録なし','',`data-action="fill-gap" data-s="${a}" data-d="${b-a}" role="button"`));
   const nl=n>from&&n<to?`<div class="nowline" style="top:${y(n)}px"></div>`:'';
   return `<div class="cmp"><div class="cmp-h"><span></span><span>予定</span><span>実績</span></div>
-    <div class="cmp-b" style="height:${g.H}px"><div class="gut">${g.gut}</div><div class="lane">${g.off}${g.lines}${nl}${L}</div><div class="lane">${g.off}${g.lines}${nl}${R}</div></div></div>`;
+    <div class="cmp-b" style="height:${g.H}px"><div class="gut">${g.gut}</div><div class="lane">${g.off}${g.lines}${nl}${lay(L)}</div><div class="lane">${g.off}${g.lines}${nl}${lay(R)}</div></div></div>`;
 }
 function weekReviewHtml(){
   const td=todayStr(), mon=addDays(td,-((dOf(td).getDay()+6)%7));
@@ -2154,13 +2173,15 @@ function render(){renderNav();
   $('#todayDate').textContent=fmtToday();
   const m=$('#main');
   m.className='v-'+view;
-  m.innerHTML = `<h1 class="vt">${VIEW_TITLES[view]||''}</h1>`+(
+  const draw=()=>{m.innerHTML = `<h1 class="vt">${VIEW_TITLES[view]||''}</h1>`+(
     view==='today'?viewToday()
     : view==='inbox'?viewInbox()
     : view==='all'?viewAll()
     : view==='review'?viewReview()
     : view==='day'?viewDay()
-    : viewLog());
+    : viewLog());};
+  draw();
+  if(fitGrid())draw();
   applySel();
 }
 function renderNav(){
