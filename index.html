@@ -661,7 +661,14 @@
   .tray-chips{display:flex;flex-wrap:wrap;gap:7px}
   .tchip{display:flex;align-items:center;gap:6px;padding:7px 11px;border:1px solid var(--line);border-radius:10px;background:var(--bg);
     font-size:13px;min-height:40px;touch-action:none;user-select:none;-webkit-user-select:none;cursor:grab}
-  .tchip .h{color:var(--muted);font-size:12px}
+  .tchip .nm{min-width:0;overflow-wrap:anywhere}
+  .tchip .h{color:var(--muted);font-size:12px;flex:none}
+  /* 詳細ボタン。チップ本体のタップ(置く場所を選ぶ)・ドラッグとは別に、いつでも押せる */
+  .tchip-d{flex:none;align-self:stretch;min-width:40px;min-height:40px;margin:-7px -11px -7px 0;display:flex;align-items:center;justify-content:center;
+    color:var(--muted);border-left:1px solid var(--line);border-radius:0 9px 9px 0}
+  .tchip-d .ico{width:16px;height:16px}
+  .tchip.sel .tchip-d{color:var(--accent)}
+  @media (hover:hover){.tchip-d:hover{background:var(--accent-soft);color:var(--accent)}}
   .tchip.sel{border-color:var(--accent);background:var(--accent-soft);color:var(--accent);box-shadow:0 0 0 1px var(--accent)}
   .tray-empty{font-size:12.5px;color:var(--muted)}
   .grid-tt{display:grid;grid-template-columns:40px 1fr;background:var(--card);border:1px solid var(--line);border-radius:14px;overflow:hidden;box-shadow:var(--shadow-sm)}
@@ -1544,7 +1551,7 @@ function viewTodayGrid(){
   const nowLine=n>=from&&n<=to?`<div class="nowline" style="top:${y(n)}px"><span>${hhmm(n)}</span></div>`:'';
   return `<div class="tray">
     <div class="tray-h">${ic('i-hand')}時間未定 — ドラッグかタップで時間割へ${un.length?`<button class="sec-act" data-action="plan-auto">${ic('i-wand')}空きに入れる</button>`:''}</div>
-    ${un.length?`<div class="tray-chips">${un.map(t=>`<div class="tchip${armedId===t.id?' sel':''}" data-chip="${t.id}"><span class="cdot" style="background:${catColor(t)}"></span>${esc(t.title)}<span class="h">${minLabel(remainOf(t))}</span></div>`).join('')}</div>`:'<div class="tray-empty">全部、時間を決めました</div>'}
+    ${un.length?`<div class="tray-chips">${un.map(t=>`<div class="tchip${armedId===t.id?' sel':''}" data-chip="${t.id}"><span class="cdot" style="background:${catColor(t)}"></span><span class="nm">${esc(t.title)}</span><span class="h">${minLabel(remainOf(t))}</span><button class="tchip-d" data-action="expand" data-id="${t.id}" title="詳細を開く" aria-label="「${esc(t.title)}」の詳細を開く">${ic('i-memo')}</button></div>`).join('')}</div>`:'<div class="tray-empty">全部、時間を決めました</div>'}
   </div>
   <div class="grid-tt"><div class="gut">${g.gut}</div>
     <div class="lane${armedId?' armed':''}" id="planLane" data-from="${from}" style="height:${g.H}px">${g.off}${g.lines}${nowLine}${blk}</div></div>`;
