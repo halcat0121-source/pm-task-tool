@@ -1627,12 +1627,12 @@ function placeAt(t,m){
   setPlan(t,m,d); armedId=null; commit();
   toast(hit.length?`${hhmm(m)} に置きました(「${hit[0]}」${hit.length>1?`ほか${hit.length-1}件`:''}と重なっています)`:`${hhmm(m)} に置きました`,hit.length?'i-alert':'i-tick');
 }
-/* 時間割の空いている所をタップ: 選んだタスクを置く / 置くものを選ぶ */
+/* 時間割の空いている所をタップ: 選んだタスクを置く / その時刻に新しいタスク・会議・その他を入れる */
 function gridTap(e){
   const lane=e.target.closest('#planLane'); if(!lane||e.target.closest('.gb'))return false;
   const m=qFloor(laneMin(e.clientY));
   if(armedId){const t=byId(armedId); if(t)placeAt(t,m); return true;}
-  openSlotMenu(m); return true;
+  openBlock({id:uid(),date:todayStr(),kind:'task',title:'',s:m,d:30,slot:true}); $('#bkTitle').focus({preventScroll:true}); return true;
 }
 
 /* ---- シート(実績の修正・予定の操作・会議の入力) ---- */
@@ -1685,26 +1685,43 @@ function openPlanMenu(id){
       <button data-action="expand" data-id="${t.id}">${ic('i-memo')}詳細を開く</button>
     </div>`);
 }
-function openSlotMenu(m){
-  const un=todayUnplanned();
-  smallSheet(`<div class="ss-t">${hhmm(m)} から</div><div class="ss-s">ここに置くものを選んでください</div>
-    <div class="ss-menu">${un.map(t=>`<button data-action="slot-place" data-id="${t.id}" data-m="${m}"><span class="cdot" style="background:${catColor(t)}"></span>${esc(t.title)}<span class="h">${minLabel(remainOf(t))}</span></button>`).join('')}
-      <button data-action="block-new" data-m="${m}">${ic('i-plus')}会議・その他の予定を入れる</button></div>`);
-}
-/* 会議・その他(タスクにしない時間)。ふりかえりの「記録なし」から埋める時にも使う */
+/* 時刻を決めて入れるシート。時間割の空きをタップしたとき(slot)は「タスク」が既定で、会議・その他にも切り替えられる。
+   会議・その他(タスクにしない時間)の編集と、ふりかえりの「記録なし」を埋める時(fill)にも使う */
 let bk=null;
 function openBlock(b){bk={...b}; drawBlock();}
 function drawBlock(){
   const isNew=!data.blocks||!data.blocks.some(x=>x.id===bk.id);
-  smallSheet(`<div class="ss-t">${isNew?(bk.fill?`${hhmm(bk.s)}–${hhmm(bk.s+bk.d)} は何をしていましたか`:'会議・その他の予定'):'会議・その他'}</div>
-    <div class="ss-s">タスクにしない時間です。ふりかえりの内訳に入ります</div>
-    <div class="seg bk-kind">${[['mtg','会議・打ち合わせ'],['other','その他(移動・雑務)']].concat(bk.fill?[['int','差し込み対応']]:[]).map(([k,l])=>`<button data-action="bk-kind" data-v="${k}" class="${bk.kind===k?'on':''}">${l}</button>`).join('')}</div>
-    <input id="bkTitle" style="margin-top:10px" placeholder="${bk.kind==='mtg'?'例: 先方と打ち合わせ':'メモ'}(空でも可)" value="${esc(bk.src==='gcal'?blockTitle(bk):(bk.title||''))}" autocomplete="off"${bk.src==='gcal'?' readonly':''}>
+  const task=bk.kind==='task', un=task?todayUnplanned():[];
+  const kinds=[...(bk.slot?[['task','タスク']]:[]),['mtg',bk.slot?'会議':'会議・打ち合わせ'],['other',bk.slot?'その他':'その他(移動・雑務)'],...(bk.fill?[['int','差し込み対応']]:[])];
+  smallSheet(`<div class="ss-t">${bk.slot?`${hhmm(bk.s)}–${hhmm(bk.s+bk.d)} に入れる`:isNew?(bk.fill?`${hhmm(bk.s)}–${hhmm(bk.s+bk.d)} は何をしていましたか`:'会議・その他の予定'):'会議・その他'}</div>
+    <div class="ss-s">${task?'今日のタスクとして、この時間に入ります':'タスクにしない時間です。ふりかえりの内訳に入ります'}</div>
+    <div class="seg bk-kind">${kinds.map(([k,l])=>`<button data-action="bk-kind" data-v="${k}" class="${bk.kind===k?'on':''}">${l}</button>`).join('')}</div>
+    <input id="bkTitle" style="margin-top:10px" enterkeyhint="done" aria-label="${task?'タスク名':'タイトル'}" placeholder="${task?'タスク名を書いて Enter':(bk.kind==='mtg'?'例: 先方と打ち合わせ':'メモ')+'(空でも可)'}" value="${esc(bk.src==='gcal'?blockTitle(bk):(bk.title||''))}" autocomplete="off"${bk.src==='gcal'?' readonly':''}>
     ${bk.src==='gcal'?`<div class="gc-note">${ic('i-cal')} Googleカレンダーから取り込んだ予定です。時間とタイトルはカレンダー側で変えてください</div>`:`<div class="bk-row"><span>開始</span><button class="stp-b" data-action="bk-s" data-v="-15">${ic('i-minus')}</button><b>${hhmm(bk.s)}</b><button class="stp-b" data-action="bk-s" data-v="15">${ic('i-plus')}</button></div>
     <div class="bk-row"><span>長さ</span><button class="stp-b" data-action="bk-d" data-v="-15">${ic('i-minus')}</button><b>${minLabel(bk.d)}</b><button class="stp-b" data-action="bk-d" data-v="15">${ic('i-plus')}</button></div>`}
-    <div class="sheet-actions">${isNew?'':`<button class="btn danger" data-action="bk-del">${bk.src==='gcal'?'この予定を除く':'削除'}</button>`}<button class="btn primary" data-action="bk-ok">${isNew?'追加':'保存'}</button></div>`);
+    <div class="sheet-actions">${isNew?'':`<button class="btn danger" data-action="bk-del">${bk.src==='gcal'?'この予定を除く':'削除'}</button>`}<button class="btn primary" data-action="bk-ok">${isNew?'追加':'保存'}</button></div>
+    ${un.length?`<div class="sh-label">または、時間未定のタスクを ${hhmm(bk.s)} に置く</div>
+    <div class="ss-menu">${un.map(t=>`<button data-action="slot-place" data-id="${t.id}" data-m="${bk.s}"><span class="cdot" style="background:${catColor(t)}"></span>${esc(t.title)}<span class="h">${minLabel(remainOf(t))}</span></button>`).join('')}</div>`:''}`);
+}
+/* 区分・時刻・長さを変えて描き直す。入力中ならカーソルを保つ(スマホでキーボードを閉じない) */
+function changeBlock(patch){
+  const el=$('#bkTitle'), typing=document.activeElement===el, pos=el.selectionStart;
+  if(bk.src!=='gcal')bk.title=el.value;
+  Object.assign(bk,patch); drawBlock();
+  if(typing){const n=$('#bkTitle'); n.focus({preventScroll:true}); n.setSelectionRange(pos,pos);}
+}
+/* 時間割から直接追加したタスク。入力記法(0.5h など)も使え、長さのボタンを触っていなければ工数を長さにする */
+function slotTaskSave(){
+  const el=$('#bkTitle'), p=parseCapture(el.value);
+  if(!p.title){toast('タスク名を書いてください'); el.focus(); return;}
+  const t=taskFromCapture({...p,bucket:'today',cost:bk.dSet?bk.d/60:p.cost});
+  const s=bk.s, d=bk.dSet?bk.d:estOf(t)??bk.d, hit=overlapNames(s,d,t.id);
+  data.tasks.unshift(t); setPlan(t,s,d);
+  bk=null; closeModal(); commit();
+  toast(`${hhmm(s)}–${hhmm(s+d)} に追加しました`+(hit.length?`(「${hit[0]}」${hit.length>1?`ほか${hit.length-1}件`:''}と重なっています)`:''),hit.length?'i-alert':'i-tick',{label:'元に戻す',fn:()=>removeTask(t.id)});
 }
 function blockSave(){
+  if(bk.kind==='task'){slotTaskSave();return;}
   const title=bk.src==='gcal'?'':($('#bkTitle')?.value||'').trim();
   if(bk.kind==='int'){ // 差し込み対応はタスク(完了済み)として残す
     data.tasks.unshift({id:uid(),title:title||'差し込み対応',bucket:'today',status:'done',category:null,cost:null,priority:null,due:null,memo:'',order:null,
@@ -3011,6 +3028,8 @@ function exportJson(){
 }
 
 /* ================= イベント ================= */
+/* 時刻のシートのボタンを押しても、タイトル欄のカーソル(スマホのキーボード)を外さない */
+document.addEventListener('mousedown',e=>{if(e.target.closest('[data-action="bk-kind"],[data-action="bk-s"],[data-action="bk-d"]'))e.preventDefault();});
 document.addEventListener('click',e=>{
   if(e.target.closest('a[href]'))return; // メモのリンクはシートを開かずそのまま開く
   const el=e.target.closest('[data-action]'); if(!el)return;
@@ -3085,7 +3104,6 @@ document.addEventListener('click',e=>{
     case 'plan-later': planLater(id); break;
     case 'plan-clear':{const t=byId(id); if(t){t.plan=null; t.updatedAt=nowISO(); closeModal(); commit(); toast('時間未定に戻しました');} break;}
     case 'slot-place':{const t=byId(id); closeModal(); if(t)placeAt(t,Number(el.dataset.m)); break;}
-    case 'block-new': openBlock({id:uid(),date:todayStr(),kind:'mtg',title:'',s:Number(el.dataset.m),d:30}); break;
     case 'gcal-now': gcalSync({manual:true}); break;
     case 'gcal-copy': gcalCopyScript(); break;
     case 'gcal-rotate':{const g=gcalCfg(); if(!g||!confirm('合言葉を作り直しますか?\n新しいスクリプトをコピーするので、script.google.com で貼り替えて「デプロイを管理」から新バージョンにしてください。それまで同期は止まり、ほかの端末は「他の端末用にコピー」で入れ直しが必要です'))break;
@@ -3097,9 +3115,9 @@ document.addEventListener('click',e=>{
     case 'block-edit':if(armedId&&el.closest('#planLane')){const t=byId(armedId); if(t)placeAt(t,qFloor(laneMin(e.clientY))); break;} // タスクを選んでいる間は会議の上でも置ける
     {const b=(data.blocks||[]).find(x=>x.id===el.dataset.bid); if(b)openBlock(b); break;}
     case 'fill-gap': openBlock({id:uid(),date:todayStr(),kind:'mtg',title:'',s:Number(el.dataset.s),d:Number(el.dataset.d),fill:true}); break;
-    case 'bk-kind': if(bk){bk.title=$('#bkTitle').value; bk.kind=el.dataset.v; drawBlock();} break;
-    case 'bk-s': if(bk){bk.title=$('#bkTitle').value; bk.s=Math.max(0,Math.min(24*60-bk.d,bk.s+Number(el.dataset.v))); drawBlock();} break;
-    case 'bk-d': if(bk){bk.title=$('#bkTitle').value; bk.d=Math.max(Q,bk.d+Number(el.dataset.v)); drawBlock();} break;
+    case 'bk-kind': if(bk)changeBlock({kind:el.dataset.v}); break;
+    case 'bk-s': if(bk)changeBlock({s:Math.max(0,Math.min(24*60-bk.d,bk.s+Number(el.dataset.v)))}); break;
+    case 'bk-d': if(bk)changeBlock({d:Math.max(Q,Math.min(24*60-bk.s,bk.d+Number(el.dataset.v))),dSet:true}); break;
     case 'bk-ok': if(bk)blockSave(); break;
     case 'bk-del': if(bk)blockDelete(); break;
     case 'lg-step': if(lg){lg.d=Math.max(lg.partial?0:Q,lg.d+Number(el.dataset.v)); drawLogEdit();} break;
@@ -3530,6 +3548,7 @@ document.addEventListener('keydown',e=>{
   if(e.key==='Enter'&&e.target.id==='sharePass'){e.preventDefault();shareMake();return;}
   if(e.key==='Enter'&&e.target.id==='capTitle'){e.preventDefault();capAdd();return;}
   if(e.key==='Enter'&&e.target.id==='capMemo'&&(e.metaKey||e.ctrlKey)){e.preventDefault();capAdd();return;}
+  if(e.key==='Enter'&&e.target.id==='bkTitle'){e.preventDefault();if(bk)blockSave();return;}
   if(e.key==='Enter'&&e.target.id==='subAdd'){e.preventDefault();subAdd();return;}
   if(e.key==='Enter'&&e.target.id==='capSubAdd'){e.preventDefault();capSubAdd();return;}
   if(e.key==='Enter'&&e.target.dataset&&e.target.dataset.capSub!=null){e.preventDefault();e.target.blur();return;}
