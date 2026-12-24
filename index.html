@@ -678,6 +678,8 @@
   .grid-tt .lane.armed{background:var(--accent-wash);cursor:copy}
   .hr{position:absolute;left:0;right:0;border-top:1px solid var(--line-soft)}
   .hr.half{border-top-style:dotted}
+  .grid-tt .gut span:first-child{transform:translateY(3px)} /* 上端・下端の時刻は枠で切れるので内側へ */
+  .grid-tt .gut span:last-child{transform:translateY(calc(-100% - 3px))}
   .offwork{position:absolute;left:0;right:0;background:var(--bg)}
   .nowline{position:absolute;left:0;right:0;border-top:2px solid var(--accent);box-shadow:0 0 0 1px var(--card);z-index:6;pointer-events:none}
   .nowline::before{content:'';position:absolute;left:-4px;top:-5px;width:8px;height:8px;border-radius:50%;background:var(--accent)}
@@ -1360,6 +1362,8 @@ if(window.visualViewport){visualViewport.addEventListener('resize',fitOverlay);v
    会議など、タスクにしない時間は data.blocks=[{id,date,kind:'mtg'|'other',title,s,d,updatedAt}]。
    時刻はすべて15分きざみ。勤務時間・昼休みは今は固定(DAY_WORK / DAY_LUNCH) */
 const Q=15, DAY_WORK=[9*60,18*60], DAY_LUNCH=[12*60,13*60];
+const GRID_DAY=[8*60,23*60];  // 時間割にいつも出す範囲(勤務時間とは別。はみ出す予定があればさらに広がる)
+const AUTO_END=20*60;         // 「空きに入れる」はこの時刻までに終わるように入れる(勤務時間より少し遅くまで)
 let todayMode='list';       // 今日ビューの表示: list(リスト) / grid(時間割)
 let dayTab='day';           // ふりかえり: day / week
 let armedId=null;           // 時間割: タップで選んだ「時間未定」タスク
@@ -1389,7 +1393,7 @@ function busyAt(m,d,exceptId){
     ||blocksOf(td).some(b=>m<b.s+b.d&&b.s<m+d)||(m<DAY_LUNCH[1]&&DAY_LUNCH[0]<m+d);
 }
 function nextFree(d,exceptId,from){
-  for(let m=Math.max(DAY_WORK[0],from??qCeil(nowMin()));m+d<=DAY_WORK[1];m+=Q) if(!busyAt(m,d,exceptId))return m;
+  for(let m=Math.max(DAY_WORK[0],from??qCeil(nowMin()));m+d<=AUTO_END;m+=Q) if(!busyAt(m,d,exceptId))return m;
   return null;
 }
 /* t を s から d 分置き、重なる後ろの予定を順に押し出す(会議・昼休みは飛び越える) */
@@ -1455,7 +1459,7 @@ function planNow(t,d){pushFrom(t,qFloor(nowMin()),d);}
 function autoPlace(){
   let n=0;
   for(const t of todayUnplanned()){const d=remainOf(t),m=nextFree(d,t.id);if(m!=null){setPlan(t,m,d);n++;}}
-  armedId=null; if(n)commit(); toast(n?`${n}件を空き時間に入れました`:'入る空き時間がありません');
+  armedId=null; if(n)commit(); toast(n?`${n}件を空き時間に入れました`:`${AUTO_END/60}時までに入る空き時間がありません`);
 }
 function todayUnplanned(){return live().filter(t=>t.bucket==='today'&&t.status==='todo'&&!planOf(t)).sort(byOrder);}
 
@@ -1504,29 +1508,30 @@ function viewTodayPlan(){
   return h;
 }
 /* ---- 時間割(予定を置く。15分きざみ) ---- */
-/* 1時間の高さ。最低は PC80px / スマホ72px。縦置きモニターなど縦に余裕がある画面では、
-   ページ全体がちょうど1画面に収まるところまで伸ばす(fitGrid が描画後に実測して決める) */
-const GRID_MAX=200;
+/* 1時間の高さ。普段は PC80px / スマホ72px。縦置きモニターなど縦に余裕がある画面では、
+   ページ全体がちょうど1画面に収まるところまで伸ばす(fitGrid が描画後に実測して決める)。
+   少し縮めれば収まるときは GRID_FIT_MIN まで縮める(30分の会議に時刻が入る下限) */
+const GRID_MAX=200, GRID_FIT_MIN=68;
 let gridPx=0;
 const gridBase=()=>matchMedia('(max-width:600px)').matches?72:80;
-const GRID_PX=()=>Math.max(gridBase(),gridPx);
+const GRID_PX=()=>gridPx||gridBase();
 function fitGrid(){
   const lane=view==='today'&&todayMode==='grid'&&$('#planLane'); if(!lane)return false;
   const [from,to]=gridRange(), rest=document.body.offsetHeight-lane.offsetHeight; // 時間割以外の高さ
-  const px=Math.max(gridBase(),Math.min(GRID_MAX,Math.floor((innerHeight-rest)/((to-from)/60))));
+  const fit=Math.floor((innerHeight-rest)/((to-from)/60)), px=fit<GRID_FIT_MIN?gridBase():Math.min(GRID_MAX,fit);
   if(px===GRID_PX())return false;
   gridPx=px; return true;
 }
 addEventListener('resize',()=>{if(!gdrag&&fitGrid())render();});
 function gridRange(){
-  const td=todayStr(); let a=8*60,b=19*60;
+  const td=todayStr(); let [a,b]=GRID_DAY;
   for(const t of live())if(planOf(t)){a=Math.min(a,Math.floor(t.plan.s/60)*60);b=Math.max(b,Math.ceil((t.plan.s+t.plan.d)/60)*60);}
   for(const x of blocksOf(td)){a=Math.min(a,Math.floor(x.s/60)*60);b=Math.max(b,Math.ceil((x.s+x.d)/60)*60);}
   return [Math.max(0,a),Math.min(24*60,b)];
 }
 function hoursHtml(from,to,px){
   const y=m=>(m-from)/60*px; let gut='',lines='';
-  for(let m=from;m<=to;m+=30){lines+=`<div class="hr${m%60?' half':''}" style="top:${y(m)}px"></div>`; if(m%60===0&&m<to)gut+=`<span style="top:${y(m)}px">${m/60}</span>`;}
+  for(let m=from;m<=to;m+=30){lines+=`<div class="hr${m%60?' half':''}" style="top:${y(m)}px"></div>`; if(m%60===0)gut+=`<span style="top:${y(m)}px">${m/60}</span>`;}
   const off=(a,b)=>b>a?`<div class="offwork" style="top:${y(a)}px;height:${y(b)-y(a)}px"></div>`:'';
   return {gut,lines,off:off(from,Math.max(from,DAY_WORK[0]))+off(Math.min(to,DAY_WORK[1]),to)+off(Math.max(from,DAY_LUNCH[0]),Math.min(to,DAY_LUNCH[1])),H:y(to),y};
 }
@@ -1983,7 +1988,7 @@ function viewDay(){
     +(dayTab==='day'?dayReviewHtml():weekReviewHtml());
 }
 function dayReviewHtml(){
-  const td=todayStr(), n=nowMin(), st=dayStats(td,n), tot=st.total||1;
+  const td=todayStr(), n=nowMin(), st=dayStats(td,n), tot=st.total||1, [rs,re]=reviewRange(td);
   const rows=data.tasks.filter(t=>planOf(t)||logsOf(t,td).length).sort((a,b)=>(planOf(a)?.s??logsOf(a,td)[0]?.s??0)-(planOf(b)?.s??logsOf(b,td)[0]?.s??0));
   const fin=rows.filter(t=>t.status==='done'&&planBase(t)!=null&&logsOf(t,td).length);
   const sp=fin.reduce((a,t)=>a+spentOf(t,td),0), pl=fin.reduce((a,t)=>a+planBase(t),0);
@@ -2002,7 +2007,7 @@ function dayReviewHtml(){
   }).join('');
   return `<div class="rv-card">
     <div class="rv-lead">${lead}</div>
-    <div class="rv-big">${minLabel(st.total)}<small>${hhmm(DAY_WORK[0])}〜${hhmm(Math.max(DAY_WORK[0],Math.min(n,DAY_WORK[1])))} の業務時間</small></div>
+    <div class="rv-big">${minLabel(st.total)}<small>${hhmm(rs)}〜${hhmm(Math.max(rs,Math.min(n,re)))} の業務時間</small></div>
     <div class="rv-stack">${DAY_KINDS.map(([k,,c])=>st[k]?`<i class="${c}" style="width:${pct(st[k])}"></i>`:'').join('')}</div>
     <div class="rv-legend">${DAY_KINDS.map(([k,l,c])=>`<div><span class="sw ${c}"></span>${l}<span class="v">${minLabel(st[k])}</span></div>`).join('')}</div>
   </div>
@@ -2011,9 +2016,17 @@ function dayReviewHtml(){
     ${trs?`<table class="pa">${trs}</table>`:'<div class="empty">今日の予定・実績はまだありません</div>'}
     <div class="rv-foot">終わらなかったものは、ここまでの時間を残したまま翌朝の「時間未定」に並びます。</div></div>`;
 }
+/* ふりかえりの図に出す範囲。普段は勤務時間、その外に予定・実績があればそこまで広げる(夜の作業が図から消えないように) */
+function reviewRange(td){
+  let [a,b]=DAY_WORK;
+  const add=(s,d)=>{a=Math.min(a,Math.floor(s/60)*60);b=Math.max(b,Math.ceil((s+d)/60)*60);};
+  for(const x of blocksOf(td))add(x.s,x.d);
+  for(const t of data.tasks){const p=planOf(t,td); if(p)add(p.s,Math.max(p.d,p.d0??0)); for(const l of logsOf(t,td))add(l.s,l.d);}
+  return [Math.max(0,a),Math.min(24*60,b)];
+}
 /* 予定(左)と実績(右)を並べた細い時間割。予定より長くかかった分・余った分を橙で示す */
 function compareHtml(td,n,st){
-  const px=44, from=DAY_WORK[0], to=DAY_WORK[1], g=hoursHtml(from,to,px), y=g.y;
+  const px=44, [from,to]=reviewRange(td), g=hoursHtml(from,to,px), y=g.y;
   const box=(s,d,cls,label,col,extra='')=>pos=>{const a=Math.max(from,s),b=Math.min(to,s+d); if(b<=a)return '';
     return `<div class="cb ${cls}" ${extra} style="${pos}${col?`--cc:${col};`:''}top:${y(a)}px;height:${Math.max(7,y(b)-y(a)-2)}px"><span>${label}</span></div>`;};
   /* 同じ時間に重なるものは時間割と同じく横に並べる。予定とその「−15分」のように同じタスクの部品は1つのまとまりで置く */
