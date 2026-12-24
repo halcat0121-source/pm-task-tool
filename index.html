@@ -1363,6 +1363,7 @@ if(window.visualViewport){visualViewport.addEventListener('resize',fitOverlay);v
    時刻はすべて15分きざみ。勤務時間・昼休みは今は固定(DAY_WORK / DAY_LUNCH) */
 const Q=15, DAY_WORK=[9*60,18*60], DAY_LUNCH=[12*60,13*60];
 const GRID_DAY=[8*60,23*60];  // 時間割にいつも出す範囲(勤務時間とは別。はみ出す予定があればさらに広がる)
+const AUTO_END=20*60;         // 「空きに入れる」はこの時刻までに終わるように入れる(勤務時間より少し遅くまで)
 let todayMode='list';       // 今日ビューの表示: list(リスト) / grid(時間割)
 let dayTab='day';           // ふりかえり: day / week
 let armedId=null;           // 時間割: タップで選んだ「時間未定」タスク
@@ -1392,7 +1393,7 @@ function busyAt(m,d,exceptId){
     ||blocksOf(td).some(b=>m<b.s+b.d&&b.s<m+d)||(m<DAY_LUNCH[1]&&DAY_LUNCH[0]<m+d);
 }
 function nextFree(d,exceptId,from){
-  for(let m=Math.max(DAY_WORK[0],from??qCeil(nowMin()));m+d<=DAY_WORK[1];m+=Q) if(!busyAt(m,d,exceptId))return m;
+  for(let m=Math.max(DAY_WORK[0],from??qCeil(nowMin()));m+d<=AUTO_END;m+=Q) if(!busyAt(m,d,exceptId))return m;
   return null;
 }
 /* t を s から d 分置き、重なる後ろの予定を順に押し出す(会議・昼休みは飛び越える) */
@@ -1458,7 +1459,7 @@ function planNow(t,d){pushFrom(t,qFloor(nowMin()),d);}
 function autoPlace(){
   let n=0;
   for(const t of todayUnplanned()){const d=remainOf(t),m=nextFree(d,t.id);if(m!=null){setPlan(t,m,d);n++;}}
-  armedId=null; if(n)commit(); toast(n?`${n}件を空き時間に入れました`:'入る空き時間がありません');
+  armedId=null; if(n)commit(); toast(n?`${n}件を空き時間に入れました`:`${AUTO_END/60}時までに入る空き時間がありません`);
 }
 function todayUnplanned(){return live().filter(t=>t.bucket==='today'&&t.status==='todo'&&!planOf(t)).sort(byOrder);}
 
